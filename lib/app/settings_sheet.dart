@@ -10,6 +10,7 @@ import '../shop/shop_controller.dart';
 import 'diag.dart';
 import 'images.dart';
 import 'login_screen.dart';
+import 'profile_page.dart';
 import 'riot_tab.dart';
 
 /// PRD ⚙️ sheet: account status, refresh store, clear asset cache, sign out.
@@ -17,13 +18,19 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    showDragHandle: true,
     builder: (sheet) => SafeArea(
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Align(alignment: Alignment.centerLeft, child: Text('SETTINGS', style: Theme.of(sheet).textTheme.headlineSmall)),
+          ),
           switch (ref.read(authProvider)) {
             SignedIn(:final account) => ListTile(
-                leading: const Icon(Icons.person),
+                leading: const PlayerAvatar(size: 40),
                 title: Text(account.riotId),
+                onTap: () => _then(sheet, () => openProfile(context)),
                 subtitle: Text('Signed in · Region ${account.shard.name.toUpperCase()}'),
               ),
             Expired(:final account) => ListTile(

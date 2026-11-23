@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'app/shell.dart';
+import 'app/theme.dart';
 import 'auth/auth_controller.dart';
 import 'auth/hidden_reauth.dart';
 import 'catalog/providers.dart';
@@ -48,9 +49,7 @@ class ValoApp extends StatelessWidget {
     return MaterialApp(
       title: 'Valo Companion',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFFF4655), brightness: Brightness.dark),
-      ),
+      theme: buildTheme(),
       builder: reauth == null ? null : (context, child) => HiddenReauthHost(reauth: reauth, child: child!),
       home: const Shell(),
     );

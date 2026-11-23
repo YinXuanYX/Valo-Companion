@@ -55,7 +55,7 @@ void main() {
 
     expectVisible('Shop');
     for (final label in ['Loadout', 'Owned', 'Catalog', 'Shop']) {
-      await tester.tap(find.text(label));
+      await tester.tap(find.text(label.toUpperCase()));
       await tester.pump();
       expectVisible(label);
     }
@@ -73,13 +73,14 @@ void main() {
 
   testWidgets('top bar offers sign-in when signed out and shows the Riot ID when signed in', (tester) async {
     await tester.pumpWidget(app());
-    expect(find.widgetWithText(AppBar, 'Sign in'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'SIGN IN'), findsOneWidget);
 
     File('${dir.path}/account.json').writeAsStringSync(jsonEncode(
         const Account(puuid: Puuid('p'), shard: Shard.ap, gameName: 'Player', tagLine: 'TAG').toJson()));
     await tester.pumpWidget(const SizedBox()); // unmount, then relaunch with the saved account
     await tester.pumpWidget(app());
-    expect(find.text('Player#TAG'), findsOneWidget);
-    expect(find.widgetWithText(AppBar, 'Sign in'), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Player'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '#TAG'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'SIGN IN'), findsNothing);
   });
 }

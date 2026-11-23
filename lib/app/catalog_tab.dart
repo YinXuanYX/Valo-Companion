@@ -12,6 +12,8 @@ import 'diag.dart';
 import 'images.dart';
 import 'owned_tab.dart' show categoryLabels;
 import 'skin_inspector.dart';
+import 'skin_row.dart';
+import 'ui.dart';
 
 /// Every skin in the game, offline: search, weapon and tier filters, rarity or A–Z sort, and owned badges when
 /// signed in.
@@ -22,20 +24,20 @@ class CatalogTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(catalogProvider)) {
       AsyncData(:final value) => _CatalogView(value),
-      AsyncError(:final error) => Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text("Couldn't download the skin catalog.\nCheck your connection.", textAlign: TextAlign.center),
-            if (diagEnabled) Text('$error'.split('\n').first, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 12),
-            FilledButton(onPressed: () => ref.invalidate(catalogProvider), child: const Text('Retry')),
-          ]),
+      AsyncError(:final error) => EmptyState(
+          icon: Icons.cloud_off,
+          title: 'Catalog unavailable',
+          message: [
+            "Couldn't download the skin catalog. Check your connection.",
+            if (diagEnabled) '$error'.split('\n').first,
+          ].join('\n'),
+          action: FilledButton(onPressed: () => ref.invalidate(catalogProvider), child: const Text('RETRY')),
         ),
-      _ => const Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('Downloading skin catalog…'),
-          ]),
+      _ => EmptyState(
+          icon: Icons.auto_stories,
+          title: 'Loading catalog',
+          message: 'Downloading every skin once. After this it works offline.',
+          action: const SizedBox(width: 160, child: LinearProgressIndicator()),
         ),
     };
   }
@@ -86,12 +88,13 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
       child: CustomScrollView(slivers: [
         SliverToBoxAdapter(child: _filters(context, catalog, skins.length, ownedIds != null)),
         SliverFixedExtentList(
-          itemExtent: 72,
+          itemExtent: SkinRow.extent,
           delegate: SliverChildBuilderDelegate(
             childCount: skins.length,
             (context, i) => _row(context, skins[i], catalog, ownedIds, ownedBySkin[skins[i].id]),
           ),
         ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ]),
     );
   }
@@ -99,7 +102,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
   Widget _filters(BuildContext context, Catalog catalog, int count, bool canFilterOwned) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextField(
           controller: _search,
@@ -107,7 +110,6 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
             hintText: 'Search skins, e.g. Kuronami, Prime, Vandal',
             prefixIcon: const Icon(Icons.search),
             isDense: true,
-            border: const OutlineInputBorder(),
             suffixIcon: _filter.search.isEmpty
                 ? null
                 : IconButton(
@@ -149,16 +151,19 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         ]),
         const SizedBox(height: 4),
         Row(children: [
-          Text('$count ${count == 1 ? 'skin' : 'skins'}', style: t.titleSmall),
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('$count', style: t.titleLarge),
+            Text(count == 1 ? 'SKIN' : 'SKINS', style: t.labelSmall?.copyWith(fontSize: 9)),
+          ]),
           const Spacer(),
           if (canFilterOwned)
             SegmentedButton<OwnedFilter>(
               showSelectedIcon: false,
               style: const ButtonStyle(visualDensity: VisualDensity.compact),
               segments: const [
-                ButtonSegment(value: OwnedFilter.all, label: Text('All')),
-                ButtonSegment(value: OwnedFilter.owned, label: Text('Owned')),
-                ButtonSegment(value: OwnedFilter.unowned, label: Text('Unowned')),
+                ButtonSegment(value: OwnedFilter.all, label: Text('ALL')),
+                ButtonSegment(value: OwnedFilter.owned, label: Text('OWNED')),
+                ButtonSegment(value: OwnedFilter.unowned, label: Text('NEW')),
               ],
               selected: {_filter.owned},
               onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
@@ -185,26 +190,11 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
       );
 
   Widget _row(BuildContext context, Skin s, Catalog catalog, Set<SkinId>? ownedIds, OwnedSkin? owned) {
-    final tier = s.tier;
-    final isOwned = ownedIds?.contains(s.id) ?? false;
-    return ListTile(
-      dense: true,
+    return SkinRow(
+      skin: s,
+      detail: '${catalog.weapons[s.weapon]?.name ?? ''} · ${s.tier?.name ?? 'Standard'}',
+      owned: ownedIds?.contains(s.id) ?? false,
       onTap: () => showSkinInspector(context, s, catalog, owned: owned),
-      leading: SkinImage(s.icon, width: 96, height: 48),
-      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(catalog.weapons[s.weapon]?.name ?? ''),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (isOwned) ...[
-          Icon(Icons.check_circle, size: 18, color: Theme.of(context).colorScheme.primary, semanticLabel: 'Owned'),
-          const SizedBox(width: 6),
-        ],
-        if (tier?.icon != null) SkinImage(tier!.icon, width: 18, height: 18),
-        const SizedBox(width: 4),
-        Text(
-          tier?.name ?? 'Standard',
-          style: TextStyle(color: tier == null ? null : Color(tier.argb), fontWeight: FontWeight.w600),
-        ),
-      ]),
     );
   }
 }

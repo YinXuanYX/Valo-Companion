@@ -27,6 +27,11 @@ Release signing reads `android/key.properties` (git-ignored), which points at a 
 (for example `~/.valo-keys/valo-release.jks`). **Back up both.** Without them the app can only be updated by
 uninstalling it, which deletes its data. With no `key.properties`, release builds fall back to the debug key.
 
+## Assets
+
+`assets/fonts/` holds Bebas Neue and Barlow (SIL Open Font License, texts alongside). `assets/currency/` holds the VP,
+RP and Kingdom Credits icons from valorant-api.com, bundled so the wallet draws without a network request.
+
 ## Diagnostics
 
 `flutter build apk --release --dart-define=DIAG=true` adds on-screen probes (startup timings in the top bar,

@@ -7,6 +7,8 @@ import '../riot/cached_resource.dart';
 import '../riot/errors.dart';
 import 'diag.dart';
 import 'login_screen.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 /// A user-facing sentence for anything a Riot request chain can throw.
 String describeError(Object e) => switch (e) {
@@ -21,24 +23,24 @@ String describeError(Object e) => switch (e) {
 
 /// Shows a sign-in prompt unless signed in. [what] completes "Sign in to see your ...".
 class SignInGate extends ConsumerWidget {
-  const SignInGate({super.key, required this.what, required this.child});
+  const SignInGate({super.key, required this.what, required this.child, this.icon = Icons.lock_outline});
   final String what;
   final Widget child;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (message, button) = switch (ref.watch(authProvider)) {
-      SignedOut() => ('Sign in to see your $what.', 'Sign in'),
-      Expired() => ('Your Riot session expired.', 'Sign in again'),
-      SignedIn() => (null, null),
+    final (title, message, button) = switch (ref.watch(authProvider)) {
+      SignedOut() => ('Sign in', 'Sign in to see your $what.', 'SIGN IN WITH RIOT'),
+      Expired() => ('Session expired', 'Your Riot session expired.', 'SIGN IN AGAIN'),
+      SignedIn() => (null, null, null),
     };
-    if (message == null) return child;
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(message),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: () => signIn(context, ref), child: Text(button!)),
-      ]),
+    if (title == null) return child;
+    return EmptyState(
+      icon: icon,
+      title: title,
+      message: message,
+      action: FilledButton(onPressed: () => signIn(context, ref), child: Text(button!)),
     );
   }
 }
@@ -69,21 +71,29 @@ class ResourceView<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: switch (value) {
-        AsyncData(value: final data?) => builder(data),
-        AsyncError(:final error) => ListView(children: [
-            const SizedBox(height: 160),
-            Center(child: Text(describeError(error), textAlign: TextAlign.center)),
-            if (diagEnabled)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text('$error'.split('\n').take(3).join('\n'), style: Theme.of(context).textTheme.bodySmall),
+      color: Palette.red,
+      backgroundColor: Palette.panelHigh,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOut,
+        child: switch (value) {
+          AsyncData(value: final data?) => KeyedSubtree(key: const ValueKey('data'), child: builder(data)),
+          AsyncError(:final error) => ListView(key: const ValueKey('error'), children: [
+              const SizedBox(height: 120),
+              EmptyState(
+                icon: Icons.wifi_tethering_error,
+                title: 'Something went wrong',
+                message: '${describeError(error)}\nPull down to try again.',
               ),
-            const SizedBox(height: 8),
-            const Center(child: Text('Pull down to try again.')),
-          ]),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+              if (diagEnabled)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text('$error'.split('\n').take(3).join('\n'), style: Theme.of(context).textTheme.bodySmall),
+                ),
+            ]),
+          _ => const Center(key: ValueKey('loading'), child: CircularProgressIndicator(strokeWidth: 3)),
+        },
+      ),
     );
   }
 }

@@ -7,12 +7,16 @@ import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../riot/wallet.dart';
 import '../shop/model.dart';
+import '../shop/reveals.dart';
 import '../shop/shop_controller.dart';
 import 'diag.dart';
+import 'flip_card.dart';
 import 'images.dart';
 import 'riot_tab.dart';
 import 'shop_sections.dart';
 import 'skin_inspector.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 class ShopTab extends ConsumerWidget {
   const ShopTab({super.key});
@@ -22,6 +26,7 @@ class ShopTab extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider).value;
     return SignInGate(
       what: 'daily shop',
+      icon: Icons.storefront,
       child: ResourceView(
         value: ref.watch(shopProvider),
         onRefresh: () => refreshResource(
@@ -53,97 +58,202 @@ class _ShopViewState extends ConsumerState<_ShopView> {
 
   @override
   Widget build(BuildContext context) {
-    final catalog = widget.catalog;
-    if (catalog != null && unresolvedSkins(widget.shop, catalog).isNotEmpty) {
+    final shop = widget.shop, catalog = widget.catalog;
+    if (catalog != null && unresolvedSkins(shop, catalog).isNotEmpty) {
       // A skin Riot sells that valorant-api.com doesn't list yet: re-check the catalog once this session.
       WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(catalogProvider.notifier).resyncOnce());
     }
+    // Wait for the remembered flips (a tiny local file) so a revealed card never flips again on launch.
+    final reveals = ref.watch(revealsProvider).value;
+    if (reveals == null) return const SizedBox.shrink();
+    final hidden = [
+      for (final o in shop.daily)
+        if (!reveals.containsKey(dailyRevealKey(o.offerId.value))) dailyRevealKey(o.offerId.value),
+    ];
+
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        _Countdown(widget.shop.dailyExpiresAt, onDone: () => ref.invalidate(shopProvider)),
-        const SizedBox(height: 8),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 0.95,
-          children: [
-            for (final offer in widget.shop.daily)
-              _OfferCard(offer: offer, skin: catalog?.skins[catalog.levelToSkin[offer.offerId]], catalog: catalog),
-          ],
+        Entrance(
+          child: SectionTitle(
+            'Daily offers',
+            trailing: _Countdown(shop.dailyExpiresAt, onDone: () => ref.invalidate(shopProvider)),
+          ),
         ),
-        if (widget.shop.nightMarket case final market?) ...[
-          const SizedBox(height: 20),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+          child: hidden.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(children: [
+                    Text('${shop.daily.length - hidden.length} of ${shop.daily.length} revealed',
+                        style: Theme.of(context).textTheme.bodySmall),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => ref.read(revealsProvider.notifier).reveal(hidden, shop.dailyExpiresAt),
+                      icon: const Icon(Icons.flip, size: 18),
+                      label: const Text('REVEAL ALL'),
+                    ),
+                  ]),
+                ),
+        ),
+        _cardGrid([
+          for (final (i, offer) in shop.daily.indexed)
+            _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value))),
+        ]),
+        if (shop.nightMarket case final market?) ...[
+          const SizedBox(height: 28),
           NightMarketSection(market: market, catalog: catalog),
         ],
-        if (widget.shop.bundles.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text(
-            widget.shop.bundles.length == 1 ? 'Featured bundle' : 'Featured bundles',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          for (final b in widget.shop.bundles) BundleSection(bundle: b, catalog: catalog),
+        if (shop.bundles.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          Entrance(index: 2, child: SectionTitle(shop.bundles.length == 1 ? 'Featured bundle' : 'Featured bundles')),
+          for (final (i, b) in shop.bundles.indexed)
+            Entrance(
+              index: 3 + i,
+              child: Padding(padding: const EdgeInsets.only(bottom: 14), child: BundleSection(bundle: b, catalog: catalog)),
+            ),
         ],
         if (diagEnabled)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               'storefront requests this session: ${storefrontRequests.length} · '
-              'fetched ${widget.shop.fetchedAt.toLocal().toIso8601String().substring(11, 19)}',
+              'fetched ${shop.fetchedAt.toLocal().toIso8601String().substring(11, 19)}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
       ],
     );
   }
+
+  Widget _dailyCard(int i, DailyOffer offer, Catalog? catalog, bool revealed) {
+    final skin = catalog?.skins[catalog.levelToSkin[offer.offerId]];
+    final key = dailyRevealKey(offer.offerId.value);
+    return Entrance(
+      index: i,
+      child: FlipCard(
+        key: ValueKey(key),
+        revealed: revealed,
+        batchIndex: i,
+        accent: Palette.red,
+        glow: tierColor(skin),
+        onReveal: () => ref.read(revealsProvider.notifier).reveal([key], widget.shop.dailyExpiresAt),
+        onTapFront: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
+        front: skinFront(skin, price: VpPrice(price: offer.vp)),
+      ),
+    );
+  }
 }
 
-class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer, required this.skin, required this.catalog});
-  final DailyOffer offer;
-  final Skin? skin;
+/// Two shop cards per row, portrait like the game's.
+Widget _cardGrid(List<Widget> cards) => GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: 0.8,
+      children: cards,
+    );
+
+Color tierColor(Skin? skin) => skin?.tier == null ? Palette.muted : Color(skin!.tier!.argb);
+
+/// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
+Widget skinFront(Skin? skin, {required Widget price, Widget? badge}) => CardFront(
+      tierColor: tierColor(skin),
+      tierIcon: skin?.tier?.icon == null ? null : SkinImage(skin!.tier!.icon, width: 22, height: 22),
+      image: skin == null
+          ? const Icon(Icons.new_releases_outlined, size: 40, color: Palette.muted)
+          : SkinImage(skin.icon, width: double.infinity, height: 84),
+      name: skin?.name ?? 'New skin',
+      price: price,
+      badge: badge,
+    );
+
+class NightMarketSection extends ConsumerWidget {
+  const NightMarketSection({super.key, required this.market, required this.catalog});
+  final NightMarket market;
   final Catalog? catalog;
 
   @override
-  Widget build(BuildContext context) {
-    final skin = this.skin, catalog = this.catalog;
-    final tier = skin?.tier;
-    final accent = tier == null ? Theme.of(context).colorScheme.outlineVariant : Color(tier.argb);
-    final text = Theme.of(context).textTheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: accent, width: 1.5)),
-      child: InkWell(
-        onTap: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(
-              child: Center(
-                child: skin == null
-                    ? const Icon(Icons.new_releases_outlined, size: 40)
-                    : SkinImage(skin.icon, width: 150, height: 80),
-              ),
-            ),
-            Text(
-              skin?.name ?? 'New skin',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: text.titleSmall,
-            ),
-            if (skin == null) Text('Details coming soon', style: text.bodySmall),
-            const SizedBox(height: 4),
-            Row(children: [
-              if (tier?.icon != null) ...[SkinImage(tier!.icon, width: 18, height: 18), const SizedBox(width: 4)],
-              Text(vp(offer.vp), style: text.labelLarge?.copyWith(color: accent)),
-            ]),
-          ]),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = this.catalog;
+    final reveals = ref.watch(revealsProvider).value ?? const {};
+    bool revealed(NightMarketOffer o) => o.seen || reveals.containsKey(nightRevealKey(o.offerId.value));
+    final hidden = [for (final o in market.offers) if (!revealed(o)) nightRevealKey(o.offerId.value)];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Entrance(
+        index: 1,
+        child: SectionTitle('Night Market', accent: Palette.night, trailing: TimerPill(label: timeLeft(market.expiresAt))),
       ),
+      if (hidden.length > 1)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: () => ref.read(revealsProvider.notifier).reveal(hidden, market.expiresAt),
+            icon: const Icon(Icons.flip, size: 18),
+            label: const Text('REVEAL ALL'),
+          ),
+        ),
+      _cardGrid([
+        for (final (i, o) in market.offers.indexed)
+          () {
+            final skin = catalog?.skins[catalog.levelToSkin[o.offerId]];
+            final key = nightRevealKey(o.offerId.value);
+            return Entrance(
+              index: 2 + i,
+              child: FlipCard(
+                key: ValueKey(key),
+                revealed: revealed(o),
+                batchIndex: i,
+                accent: Palette.night,
+                glow: tierColor(skin),
+                onReveal: () => ref.read(revealsProvider.notifier).reveal([key], market.expiresAt),
+                onTapFront: skin == null || catalog == null
+                    ? null
+                    : () => showSkinInspector(context, skin, catalog, priceVp: o.price),
+                front: skinFront(
+                  skin,
+                  price: VpPrice(price: o.price, base: o.basePrice),
+                  badge: Tag('-${o.discountPercent}%', color: Palette.night),
+                ),
+              ),
+            );
+          }(),
+      ]),
+    ]);
+  }
+}
+
+/// A small dark capsule with a clock, for countdowns.
+class TimerPill extends StatelessWidget {
+  const TimerPill({super.key, required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: const ShapeDecoration(
+        color: Palette.panel,
+        shape: CutCornerBorder(cut: 6, side: BorderSide(color: Palette.line)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 13,
+                letterSpacing: 0.8,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+      ]),
     );
   }
 }
@@ -183,13 +293,6 @@ class _CountdownState extends State<_Countdown> {
     }
     final d = left.isNegative ? Duration.zero : left;
     String two(int n) => n.toString().padLeft(2, '0');
-    return Row(children: [
-      Text('Daily offers', style: Theme.of(context).textTheme.titleMedium),
-      const Spacer(),
-      const Icon(Icons.schedule, size: 16),
-      const SizedBox(width: 4),
-      Text('${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}',
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
-    ]);
+    return TimerPill(label: '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}');
   }
 }

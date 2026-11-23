@@ -4,8 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
 import '../shop/model.dart';
+import 'flip_card.dart';
 import 'images.dart';
 import 'skin_inspector.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 /// "8d 15h", "3h 12m", "45m".
 String timeLeft(DateTime until) {
@@ -15,8 +18,6 @@ String timeLeft(DateTime until) {
   if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes % 60}m';
   return '${math.max(1, d.inMinutes)}m';
 }
-
-String vp(int n) => '${n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')} VP';
 
 const _kindLabel = {
   ItemKind.skin: 'Skin',
@@ -28,23 +29,7 @@ const _kindLabel = {
   ItemKind.other: 'Item',
 };
 
-/// Old price struck through next to the new one, or just the price when there is no discount.
-class PriceLine extends StatelessWidget {
-  const PriceLine({super.key, required this.base, required this.price, this.color});
-  final int base, price;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    return Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      if (price < base)
-        Text(vp(base), style: t.bodySmall?.copyWith(decoration: TextDecoration.lineThrough)),
-      Text(price == 0 && base > 0 ? 'Free' : vp(price), style: t.labelLarge?.copyWith(color: color)),
-    ]);
-  }
-}
-
+/// A featured bundle: its banner art, the total, and a strip of what's inside.
 class BundleSection extends StatelessWidget {
   const BundleSection({super.key, required this.bundle, required this.catalog});
   final FeaturedBundle bundle;
@@ -58,45 +43,73 @@ class BundleSection extends StatelessWidget {
     final pct = bundle.totalBase == 0 ? 0 : (100 * (bundle.totalBase - bundle.totalDiscounted) / bundle.totalBase).round();
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: const CutCornerBorder(cut: 18, side: BorderSide(color: Palette.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Stack(children: [
-          SizedBox(height: 140, child: SkinImage(art?.banner, width: double.infinity, height: 140, fit: BoxFit.cover)),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 24, 12, 8),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87]),
+        SizedBox(
+          height: 180,
+          child: Stack(fit: StackFit.expand, children: [
+            SkinImage(art?.banner, width: double.infinity, height: 180, fit: BoxFit.cover),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.35, 1],
+                  colors: [Colors.transparent, Palette.panel],
+                ),
               ),
-              child: Text(art?.name ?? 'New bundle', style: t.titleLarge?.copyWith(color: Colors.white)),
             ),
-          ),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-          child: Row(children: [
-            Expanded(child: PriceLine(base: bundle.totalBase, price: bundle.totalDiscounted)),
-            if (pct > 0) Chip(label: Text('-$pct%'), visualDensity: VisualDensity.compact),
+            Positioned(
+              left: 14,
+              top: 12,
+              child: Row(children: [
+                const Tag('FEATURED', color: Palette.red),
+                if (pct > 0) ...[const SizedBox(width: 6), Tag('-$pct%', color: Palette.bone, foreground: Palette.ink)],
+              ]),
+            ),
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 6,
+              child: Text(
+                (art?.name ?? 'New bundle').toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: t.displaySmall,
+              ),
+            ),
           ]),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            ['Ends in ${timeLeft(bundle.expiresAt)}', if (bundle.wholesaleOnly) 'bundle only'].join(' · '),
-            style: t.bodySmall,
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+          child: Row(children: [
+            VpPrice(price: bundle.totalDiscounted, base: bundle.totalBase, size: 18),
+            const Spacer(),
+            const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
+            const SizedBox(width: 4),
+            Text(
+              [timeLeft(bundle.expiresAt), if (bundle.wholesaleOnly) 'bundle only'].join(' · '),
+              style: t.bodySmall,
+            ),
+          ]),
+        ),
+        SizedBox(
+          height: 150,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            itemCount: bundle.items.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, i) => _BundleItemTile(item: bundle.items[i], catalog: catalog),
           ),
         ),
-        for (final item in bundle.items) _BundleItemRow(item: item, catalog: catalog),
-        const SizedBox(height: 6),
       ]),
     );
   }
 }
 
-class _BundleItemRow extends StatelessWidget {
-  const _BundleItemRow({required this.item, required this.catalog});
+class _BundleItemTile extends StatelessWidget {
+  const _BundleItemTile({required this.item, required this.catalog});
   final BundleItem item;
   final Catalog? catalog;
 
@@ -105,108 +118,32 @@ class _BundleItemRow extends StatelessWidget {
     final catalog = this.catalog;
     final shown = catalog == null ? null : describeItem(catalog, item.kind, item.itemId);
     final skin = item.kind == ItemKind.skin ? catalog?.skins[catalog.levelToSkin[SkinLevelId(item.itemId)]] : null;
-    return ListTile(
-      dense: true,
-      onTap: skin == null ? null : () => showSkinInspector(context, skin, catalog!, priceVp: item.discountedPrice),
-      leading: SkinImage(shown?.icon, width: 64, height: 40),
-      title: Text(shown?.name ?? 'New ${_kindLabel[item.kind]!.toLowerCase()}', maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(_kindLabel[item.kind]! + (item.amount > 1 ? ' ×${item.amount}' : '')),
-      trailing: PriceLine(base: item.basePrice, price: item.discountedPrice),
-    );
-  }
-}
-
-class NightMarketSection extends StatelessWidget {
-  const NightMarketSection({super.key, required this.market, required this.catalog});
-  final NightMarket market;
-  final Catalog? catalog;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Text('Night Market', style: Theme.of(context).textTheme.titleMedium),
-        const Spacer(),
-        Text('Ends in ${timeLeft(market.expiresAt)}', style: Theme.of(context).textTheme.bodySmall),
-      ]),
-      const SizedBox(height: 8),
-      GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 0.95,
-        children: [for (final o in market.offers) _NightCard(offer: o, catalog: catalog)],
-      ),
-    ]);
-  }
-}
-
-/// Starts face down when Riot hasn't marked it seen; tapping flips it. Local only: nothing is sent to Riot.
-class _NightCard extends StatefulWidget {
-  const _NightCard({required this.offer, required this.catalog});
-  final NightMarketOffer offer;
-  final Catalog? catalog;
-
-  @override
-  State<_NightCard> createState() => _NightCardState();
-}
-
-class _NightCardState extends State<_NightCard> {
-  late bool _revealed = widget.offer.seen;
-
-  @override
-  Widget build(BuildContext context) {
-    final catalog = widget.catalog;
-    final skin = catalog?.skins[catalog.levelToSkin[widget.offer.offerId]];
-    final tier = skin?.tier;
-    final accent = tier == null ? Theme.of(context).colorScheme.outlineVariant : Color(tier.argb);
     final t = Theme.of(context).textTheme;
-
-    final front = Padding(
-      key: const ValueKey('front'),
-      padding: const EdgeInsets.all(10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Align(
-          alignment: Alignment.topRight,
-          child: Text('-${widget.offer.discountPercent}%', style: t.labelLarge?.copyWith(color: accent)),
+    final accent = skin?.tier == null ? Palette.line : Color(skin!.tier!.argb).withValues(alpha: 0.6);
+    return Pressable(
+      onTap: skin == null ? null : () => showSkinInspector(context, skin, catalog!, priceVp: item.discountedPrice),
+      child: Container(
+        width: 132,
+        padding: const EdgeInsets.all(8),
+        decoration: ShapeDecoration(
+          color: Palette.panelHigh,
+          shape: CutCornerBorder(cut: 10, side: BorderSide(color: accent)),
         ),
-        Expanded(child: Center(child: SkinImage(skin?.icon, width: 150, height: 70))),
-        Text(skin?.name ?? 'New skin', maxLines: 2, overflow: TextOverflow.ellipsis, style: t.titleSmall),
-        PriceLine(base: widget.offer.basePrice, price: widget.offer.price, color: accent),
-      ]),
-    );
-    const back = Center(
-      key: ValueKey('back'),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.nights_stay_outlined, size: 40),
-        SizedBox(height: 8),
-        Text('Tap to reveal'),
-      ]),
-    );
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: accent, width: 1.5)),
-      child: InkWell(
-        onTap: () {
-          if (!_revealed) return setState(() => _revealed = true);
-          if (skin != null && catalog != null) showSkinInspector(context, skin, catalog, priceVp: widget.offer.price);
-        },
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          transitionBuilder: (child, anim) => AnimatedBuilder(
-            animation: anim,
-            child: child,
-            builder: (_, c) => Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.rotationY((1 - anim.value) * math.pi / 2),
-              child: c,
-            ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Center(child: SkinImage(shown?.icon, width: 116, height: 52))),
+          Text(
+            shown?.name ?? 'New ${_kindLabel[item.kind]!.toLowerCase()}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: t.labelMedium?.copyWith(letterSpacing: 0.3),
           ),
-          child: _revealed ? front : back,
-        ),
+          Text(
+            _kindLabel[item.kind]!.toUpperCase() + (item.amount > 1 ? ' ×${item.amount}' : ''),
+            style: t.labelSmall?.copyWith(fontSize: 9),
+          ),
+          const SizedBox(height: 4),
+          VpPrice(price: item.discountedPrice, base: item.basePrice, size: 12),
+        ]),
       ),
     );
   }

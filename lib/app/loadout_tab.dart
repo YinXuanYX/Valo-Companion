@@ -8,6 +8,8 @@ import '../loadout/model.dart';
 import 'images.dart';
 import 'riot_tab.dart';
 import 'skin_inspector.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 class LoadoutTab extends ConsumerWidget {
   const LoadoutTab({super.key});
@@ -17,6 +19,7 @@ class LoadoutTab extends ConsumerWidget {
     final catalog = ref.watch(catalogProvider).value;
     return SignInGate(
       what: 'loadout',
+      icon: Icons.backpack,
       child: ResourceView(
         value: ref.watch(loadoutProvider),
         onRefresh: () => refreshResource(context, ref.read(loadoutProvider.notifier)),
@@ -39,43 +42,49 @@ class _LoadoutView extends StatelessWidget {
     final card = loadout.cardId == null ? null : catalog.cards[loadout.cardId];
     final title = loadout.titleId == null ? null : catalog.titles[loadout.titleId];
     final t = Theme.of(context).textTheme;
-    return ListView(padding: const EdgeInsets.all(12), children: [
-      Card(
-        clipBehavior: Clip.antiAlias,
-        child: Stack(children: [
-          SizedBox(height: 110, child: SkinImage(card?.icon, width: double.infinity, height: 110, fit: BoxFit.cover)),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 20, 12, 8),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.transparent, Colors.black87]),
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+      Entrance(
+        child: Container(
+          height: 120,
+          clipBehavior: Clip.antiAlias,
+          decoration: const ShapeDecoration(
+            color: Palette.panel,
+            shape: CutCornerBorder(cut: 16, side: BorderSide(color: Palette.line)),
+          ),
+          child: Stack(fit: StackFit.expand, children: [
+            SkinImage(card?.icon, width: double.infinity, height: 120, fit: BoxFit.cover),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [Color(0xE60F1923), Color(0x000F1923)], stops: [0.15, 0.8]),
               ),
-              child: Row(children: [
-                Expanded(
-                  child: Text(
-                    title?.name.isNotEmpty == true ? title!.name : (card?.name ?? 'Player card'),
-                    style: t.titleMedium?.copyWith(color: Colors.white),
-                  ),
+            ),
+            Positioned(
+              left: 16,
+              top: 0,
+              bottom: 0,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('EQUIPPED', style: t.labelSmall),
+                const SizedBox(height: 4),
+                Text(
+                  (title?.name.isNotEmpty == true ? title!.name : (card?.name ?? 'Player card')).toUpperCase(),
+                  style: t.headlineMedium,
                 ),
-                if (loadout.accountLevel != null)
-                  Text('Level ${loadout.accountLevel}', style: t.labelLarge?.copyWith(color: Colors.white)),
               ]),
             ),
-          ),
-        ]),
+          ]),
+        ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: 20),
+      const Entrance(index: 1, child: SectionTitle('Collection')),
       GridView.count(
         crossAxisCount: 2,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 1.25,
-        children: [for (final r in rows) _GunTile(row: r, catalog: catalog)],
+        padding: EdgeInsets.zero,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.3,
+        children: [for (final (i, r) in rows.indexed) Entrance(index: 2 + i, child: _GunTile(row: r, catalog: catalog))],
       ),
     ]);
   }
@@ -89,22 +98,29 @@ class _GunTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tier = row.skin?.tier;
-    final accent = tier == null ? Theme.of(context).colorScheme.outlineVariant : Color(tier.argb);
+    final accent = tier == null ? Palette.muted : Color(tier.argb);
     final t = Theme.of(context).textTheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: accent)),
-      child: InkWell(
-        onTap: row.skin == null ? null : () => showSkinInspector(context, row.skin!, catalog),
+    return Pressable(
+      onTap: row.skin == null ? null : () => showSkinInspector(context, row.skin!, catalog),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: ShapeDecoration(
+          shape: CutCornerBorder(cut: 12, side: BorderSide(color: tier == null ? Palette.line : accent.withValues(alpha: 0.45))),
+          gradient: LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [Color.lerp(accent, Palette.panel, tier == null ? 0.9 : 0.7)!, Palette.panel],
+          ),
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(row.weapon?.name ?? 'Weapon', style: t.labelMedium)),
-              if (row.buddy != null) SkinImage(row.buddy!.icon, width: 24, height: 24),
+              Expanded(child: Text((row.weapon?.name ?? 'Weapon').toUpperCase(), style: t.labelSmall)),
+              if (row.buddy != null) SkinImage(row.buddy!.icon, width: 22, height: 22),
             ]),
-            Expanded(child: Center(child: SkinImage(row.image, width: 150, height: 60))),
-            Text(row.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.bodySmall),
+            Expanded(child: Center(child: SkinImage(row.image, width: double.infinity, height: 56))),
+            Text(row.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.labelMedium?.copyWith(letterSpacing: 0.3)),
           ]),
         ),
       ),

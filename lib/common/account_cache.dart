@@ -4,7 +4,9 @@ enum AccountCache {
   storefront('storefront.json'),
   wallet('wallet.json'),
   loadout('loadout.json'),
-  owned('owned.json');
+  owned('owned.json'),
+  profile('profile.json'),
+  reveals('reveals.json');
 
   const AccountCache(this.file);
   final String file;

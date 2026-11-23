@@ -4,6 +4,8 @@ import 'package:video_player/video_player.dart';
 import '../catalog/model.dart';
 import '../owned/model.dart';
 import 'images.dart';
+import 'theme.dart';
+import 'ui.dart';
 
 /// Detail sheet for one skin: chroma swatches, upgrade levels and preview videos (PRD FR-1.5 / FR-4.4).
 /// With [owned], locked levels and variants are marked (PRD Feature 3 acceptance).
@@ -49,73 +51,122 @@ class _InspectorState extends State<_Inspector> {
     final skin = widget.skin;
     final chroma = skin.chromas.elementAtOrNull(_chroma);
     final tier = skin.tier;
+    final color = tier == null ? Palette.muted : Color(tier.argb);
     final text = Theme.of(context).textTheme;
-    return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), children: [
-      Text(skin.name, style: text.headlineSmall),
-      Text(
-        [
-          widget.catalog.weapons[skin.weapon]?.name ?? '',
-          tier?.name ?? 'Standard',
-          if (widget.priceVp != null) '${widget.priceVp} VP',
-        ].join(' · '),
-        style: text.bodyMedium?.copyWith(color: tier == null ? null : Color(tier.argb)),
+    final image = chroma?.render ?? chroma?.icon ?? skin.icon;
+    return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
+      Text(skin.name.toUpperCase(), style: text.headlineMedium),
+      const SizedBox(height: 6),
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        if (tier?.icon != null) SkinImage(tier!.icon, width: 18, height: 18),
+        Text((tier?.name ?? 'Standard').toUpperCase(), style: text.labelMedium?.copyWith(color: color)),
+        Text(widget.catalog.weapons[skin.weapon]?.name.toUpperCase() ?? '', style: text.labelSmall),
+        if (widget.priceVp case final vp?) CurrencyAmount(Currency.vp, vp, size: 14),
+      ]),
+      const SizedBox(height: 16),
+      Container(
+        height: 200,
+        decoration: ShapeDecoration(
+          shape: const CutCornerBorder(cut: 16, side: BorderSide(color: Palette.line)),
+          gradient: RadialGradient(colors: [color.withValues(alpha: 0.28), Palette.panel], radius: 0.9),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 320),
+          switchInCurve: Curves.easeOutCubic,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(anim), child: child),
+          ),
+          child: switch (_video) {
+            final url? => _VideoView(url, key: ValueKey(url)),
+            null => Padding(
+                key: ValueKey(image),
+                padding: const EdgeInsets.all(16),
+                child: SkinImage(image, width: double.infinity, height: 168),
+              ),
+          },
+        ),
       ),
-      const SizedBox(height: 12),
-      if (_video case final url?)
-        _VideoView(url, key: ValueKey(url))
-      else
-        SkinImage(chroma?.render ?? chroma?.icon ?? skin.icon, width: double.infinity, height: 180),
       if (skin.chromas.length > 1) ...[
-        const SizedBox(height: 16),
-        Text('Variants', style: text.titleMedium),
-        const SizedBox(height: 8),
-        Wrap(spacing: 10, runSpacing: 10, children: [
+        const SizedBox(height: 22),
+        const SectionTitle('Variants'),
+        Wrap(spacing: 12, runSpacing: 12, children: [
           for (final (i, c) in skin.chromas.indexed)
-            GestureDetector(
+            Pressable(
               onTap: () => setState(() {
                 _chroma = i;
                 _video = null;
               }),
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: i == _chroma ? Theme.of(context).colorScheme.primary : Colors.transparent,
-                    width: 2,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                padding: const EdgeInsets.all(3),
+                decoration: ShapeDecoration(
+                  shape: CutCornerBorder(
+                    cut: 10,
+                    side: BorderSide(color: i == _chroma ? Palette.red : Palette.line, width: i == _chroma ? 2 : 1),
                   ),
                 ),
                 child: Stack(alignment: Alignment.center, children: [
                   Opacity(
                     opacity: _locked(c) ? 0.35 : 1,
-                    child: ClipOval(child: SkinImage(c.swatch ?? c.icon, width: 40, height: 40)),
+                    child: ClipPath(
+                      clipper: const ShapeBorderClipper(shape: CutCornerBorder(cut: 8)),
+                      child: SkinImage(c.swatch ?? c.icon, width: 44, height: 44),
+                    ),
                   ),
                   if (_locked(c)) const Icon(Icons.lock, size: 18),
                 ]),
               ),
             ),
         ]),
-        if (chroma?.video != null)
-          TextButton.icon(
-            onPressed: () => setState(() => _video = chroma.video),
-            icon: const Icon(Icons.play_circle_outline),
-            label: Text('Preview ${chroma!.name}'),
+        if (chroma?.video != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _video = chroma.video),
+              icon: const Icon(Icons.play_arrow),
+              label: Text('PREVIEW ${chroma!.name.toUpperCase()}', overflow: TextOverflow.ellipsis),
+            ),
           ),
+        ],
       ],
-      const SizedBox(height: 16),
-      Text('Levels', style: text.titleMedium),
+      const SizedBox(height: 22),
+      const SectionTitle('Levels'),
       for (final (i, l) in skin.levels.indexed)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
-          title: Text(_levelLabel(l.name, skin.name, i)),
-          subtitle: widget.owned == null ? null : Text(widget.owned!.ownsLevel(l) ? 'Unlocked' : 'Locked'),
-          trailing: l.video == null
-              ? null
-              : IconButton(
-                  icon: Icon(_video == l.video ? Icons.stop_circle_outlined : Icons.play_circle_outline),
-                  onPressed: () => setState(() => _video = _video == l.video ? null : l.video),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Container(
+            decoration: const ShapeDecoration(color: Palette.panel, shape: CutCornerBorder(cut: 8)),
+            child: ListTile(
+              leading: Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: widget.owned?.ownsLevel(l) == false ? Palette.panelHigh : color.withValues(alpha: 0.85),
+                  shape: const CutCornerBorder(cut: 6),
                 ),
+                child: Text('${i + 1}', style: const TextStyle(fontFamily: display, fontSize: 20, color: Colors.white, height: 1)),
+              ),
+              title: Text(_levelLabel(l.name, skin.name, i)),
+              subtitle: widget.owned == null ? null : Text(widget.owned!.ownsLevel(l) ? 'Unlocked' : 'Locked'),
+              trailing: l.video == null
+                  ? null
+                  : IconButton(
+                      icon: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(
+                          _video == l.video ? Icons.stop_circle_outlined : Icons.play_circle_outline,
+                          key: ValueKey(_video == l.video),
+                        ),
+                      ),
+                      onPressed: () => setState(() => _video = _video == l.video ? null : l.video),
+                    ),
+            ),
+          ),
         ),
     ]);
   }
@@ -166,9 +217,9 @@ class _VideoViewState extends State<_VideoView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const SizedBox(height: 180, child: Center(child: Text("Couldn't play this preview.")));
-    if (!_c.value.isInitialized) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
-    return AspectRatio(
+    if (_failed) return const Center(child: Text("Couldn't play this preview."));
+    if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator(strokeWidth: 3));
+    return Center(child: AspectRatio(
       aspectRatio: _c.value.aspectRatio,
       child: Stack(children: [
         VideoPlayer(_c),
@@ -185,6 +236,6 @@ class _VideoViewState extends State<_VideoView> {
           ),
         ),
       ]),
-    );
+    ));
   }
 }

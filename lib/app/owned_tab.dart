@@ -5,9 +5,10 @@ import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../owned/model.dart';
 import '../owned/owned_controller.dart';
-import 'images.dart';
 import 'riot_tab.dart';
 import 'skin_inspector.dart';
+import 'skin_row.dart';
+import 'ui.dart';
 
 const categoryLabels = {
   WeaponCategory.sidearm: 'Sidearms',
@@ -54,6 +55,7 @@ class _OwnedTabState extends ConsumerState<OwnedTab> {
     final catalog = ref.watch(catalogProvider).value;
     return SignInGate(
       what: 'owned skins',
+      icon: Icons.inventory_2,
       child: ResourceView(
         value: ref.watch(ownedProvider),
         onRefresh: () => refreshResource(context, ref.read(ownedProvider.notifier)),
@@ -61,10 +63,19 @@ class _OwnedTabState extends ConsumerState<OwnedTab> {
           if (catalog == null) return const Center(child: CircularProgressIndicator());
           final all = ownedSkins(owned, catalog);
           final rows = filterOwned(all, catalog, category: _category, sort: _sort);
-          return ListView.builder(
-            itemCount: rows.length + 1,
-            itemBuilder: (context, i) => i == 0 ? _header(context, all.length, rows.length) : _row(context, rows[i - 1], catalog),
-          );
+          return CustomScrollView(slivers: [
+            SliverToBoxAdapter(child: _header(context, all.length, rows.length)),
+            SliverFixedExtentList(
+              itemExtent: SkinRow.extent,
+              delegate: SliverChildBuilderDelegate(
+                childCount: rows.length,
+                (context, i) => i < Entrance.maxStagger
+                    ? Entrance(key: ValueKey((_category, _sort, i)), index: i, child: _row(context, rows[i], catalog))
+                    : _row(context, rows[i], catalog),
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ]);
         },
       ),
     );
@@ -73,22 +84,27 @@ class _OwnedTabState extends ConsumerState<OwnedTab> {
   Widget _header(BuildContext context, int total, int shown) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text(_category == null ? '$total owned skins' : '$shown of $total owned skins', style: t.titleMedium),
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('$total', style: t.displaySmall),
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(_category == null ? 'SKINS OWNED' : 'OWNED · $shown SHOWN', style: t.labelSmall),
+          ),
           const Spacer(),
           SegmentedButton<OwnedSort>(
             showSelectedIcon: false,
             segments: const [
-              ButtonSegment(value: OwnedSort.rarity, label: Text('Rarity')),
+              ButtonSegment(value: OwnedSort.rarity, label: Text('RARITY')),
               ButtonSegment(value: OwnedSort.name, label: Text('A–Z')),
             ],
             selected: {_sort},
             onSelectionChanged: (s) => setState(() => _sort = s.first),
           ),
         ]),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
@@ -109,20 +125,14 @@ class _OwnedTabState extends ConsumerState<OwnedTab> {
 
   Widget _row(BuildContext context, OwnedSkin o, Catalog catalog) {
     final s = o.skin;
-    final tier = s.tier;
     final upgrades = [
       if (s.levels.length > 1) 'Lv ${o.levelsOwned.length}/${s.levels.length}',
       if (s.chromas.length > 1) '${o.chromasOwned.length}/${s.chromas.length} variants',
-    ].join(' · ');
-    return ListTile(
+    ];
+    return SkinRow(
+      skin: s,
+      detail: [catalog.weapons[s.weapon]?.name ?? '', s.tier?.name ?? 'Standard', ...upgrades].join(' · '),
       onTap: () => showSkinInspector(context, s, catalog, owned: o),
-      leading: SkinImage(s.icon, width: 96, height: 48),
-      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text([catalog.weapons[s.weapon]?.name ?? '', if (upgrades.isNotEmpty) upgrades].join(' · ')),
-      trailing: Text(
-        tier?.name ?? 'Standard',
-        style: TextStyle(color: tier == null ? null : Color(tier.argb), fontWeight: FontWeight.w600),
-      ),
     );
   }
 }
