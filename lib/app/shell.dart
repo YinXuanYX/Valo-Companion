@@ -1,7 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/auth_controller.dart';
+import '../auth/model.dart';
 import 'catalog_tab.dart';
 import 'diag.dart';
+import 'login_screen.dart';
 
 /// The four top-level tabs. Order here is the order in the bottom bar.
 enum AppTab {
@@ -48,27 +52,75 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// Riot ID on the left, wallet on the right. Filled in by P3 (session) and P5 (wallet).
-class _TopBar extends StatelessWidget implements PreferredSizeWidget {
+/// Riot ID (or a sign-in button) on the left, wallet on the right. The wallet arrives in P5.
+class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
   const _TopBar();
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authProvider);
     return AppBar(
-      title: diagEnabled
-          ? ValueListenableBuilder(
-              valueListenable: firstRowsMs,
-              builder: (_, ms, _) => Text('first rows: ${ms ?? '…'} ms'),
-            )
-          : const Text('Not signed in'),
-      actions: const [
-        Padding(padding: EdgeInsets.only(right: 16), child: Center(child: Text('— VP'))),
+      title: switch (session) {
+        SignedOut() => TextButton.icon(
+            onPressed: () => signIn(context, ref),
+            icon: const Icon(Icons.login),
+            label: const Text('Sign in'),
+          ),
+        SignedIn(:final account) => TextButton(
+            onPressed: () => _showAccountSheet(context, ref, account),
+            child: Text(account.riotId, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        Expired() => TextButton.icon(
+            onPressed: () => signIn(context, ref),
+            icon: Icon(Icons.error_outline, color: Theme.of(context).colorScheme.error),
+            label: const Text('Session expired · Sign in'),
+          ),
+      },
+      actions: [
+        if (diagEnabled)
+          ValueListenableBuilder(valueListenable: firstRowsMs, builder: (_, ms, _) => Text('${ms ?? '…'} ms  ')),
+        const Padding(padding: EdgeInsets.only(right: 16), child: Center(child: Text('— VP'))),
       ],
     );
   }
+}
+
+void _showAccountSheet(BuildContext context, WidgetRef ref, Account account) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (sheet) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(title: Text(account.riotId), subtitle: Text('Region: ${account.shard.name.toUpperCase()}')),
+        if (diagEnabled)
+          ListTile(
+            leading: const Icon(Icons.refresh),
+            title: const Text('Test token refresh'),
+            onTap: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              Navigator.pop(sheet);
+              final sw = Stopwatch()..start();
+              try {
+                await ref.read(authProvider.notifier).forceRefresh();
+                messenger.showSnackBar(SnackBar(content: Text('Token refreshed in ${sw.elapsedMilliseconds} ms')));
+              } on Object catch (e) {
+                messenger.showSnackBar(SnackBar(content: Text('Refresh failed: ${e.runtimeType}')));
+              }
+            },
+          ),
+        ListTile(
+          leading: const Icon(Icons.logout),
+          title: const Text('Sign out'),
+          onTap: () {
+            Navigator.pop(sheet);
+            ref.read(authProvider.notifier).signOut();
+          },
+        ),
+      ]),
+    ),
+  );
 }
 
 class _Placeholder extends StatelessWidget {

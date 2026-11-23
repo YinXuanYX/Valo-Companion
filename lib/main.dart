@@ -3,33 +3,48 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'app/shell.dart';
+import 'auth/auth_controller.dart';
+import 'auth/hidden_reauth.dart';
 import 'catalog/providers.dart';
 import 'catalog/store.dart';
 import 'platform.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final files = await filesDir();
   final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
-  final store = CatalogStore(Directory('${await filesDir()}/catalog'), dio);
+  final reauth = HiddenReauth();
   runApp(ProviderScope(
-    overrides: [catalogStoreProvider.overrideWithValue(store)],
-    child: const ValoApp(),
+    overrides: [
+      dioProvider.overrideWithValue(dio),
+      catalogStoreProvider.overrideWithValue(CatalogStore(Directory('$files/catalog'), dio)),
+      accountFileProvider.overrideWithValue(File('$files/account.json')),
+      reauthProvider.overrideWithValue(reauth.run),
+      clearCookiesProvider.overrideWithValue(() => WebViewCookieManager().clearCookies()),
+    ],
+    child: ValoApp(reauth: reauth),
   ));
 }
 
 class ValoApp extends StatelessWidget {
-  const ValoApp({super.key});
+  const ValoApp({super.key, this.reauth});
+
+  /// Null in widget tests, which never run a real WebView.
+  final HiddenReauth? reauth;
 
   @override
   Widget build(BuildContext context) {
+    final reauth = this.reauth;
     return MaterialApp(
       title: 'Valo Companion',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFFF4655), brightness: Brightness.dark),
       ),
+      builder: reauth == null ? null : (context, child) => HiddenReauthHost(reauth: reauth, child: child!),
       home: const Shell(),
     );
   }

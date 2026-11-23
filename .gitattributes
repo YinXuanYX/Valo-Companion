@@ -1,0 +1,5 @@
+# Keep LF in the working tree regardless of the machine's core.autocrlf.
+* text=auto eol=lf
+*.png binary
+*.jar binary
+*.jks binary
