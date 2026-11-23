@@ -28,11 +28,11 @@ void main() {
     expect(shop.dailyExpiresAt, fetched.add(const Duration(seconds: 55838)));
   });
 
-  test('offers missing from the catalog are reported (the fixture catalog only has Altitude Odin)', () {
+  test('skins missing from the catalog are reported: 3 daily offers and the 5 Snowfall bundle skins', () {
     final shop = parseShop(jsonDecode(_fixture), fetchedAt: DateTime(2026));
-    final missing = unresolvedOffers(shop, parse(fixtureData()));
-    expect(missing, hasLength(3));
-    expect(missing.map((o) => o.offerId), isNot(contains(const SkinLevelId('578e9077-4f88-260c-e54c-b988425c60e4'))));
+    final missing = unresolvedSkins(shop, parse(fixtureData()));
+    expect(missing, hasLength(8)); // the fixture catalog only has Altitude Odin among them
+    expect(missing, isNot(contains(const SkinLevelId('578e9077-4f88-260c-e54c-b988425c60e4'))));
   });
 
   group('ShopController', () {

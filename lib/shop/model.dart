@@ -1,6 +1,23 @@
 import '../catalog/model.dart';
 import '../riot/wallet.dart';
 
+/// Riot's store item types (ItemTypeID). The id each type carries differs: skins use the level-1 id,
+/// buddies use a buddy-level id, cards/sprays/titles use their own id.
+enum ItemKind {
+  skin('e7c63390-eda7-46e0-bb7a-a6abdacd2433'),
+  chroma('3ad1b2b2-acdb-4524-852f-954a76ddae0a'),
+  buddy('dd3bf334-87f3-40bd-b043-682a57a8dc3a'),
+  card('3f296c07-64c3-494c-923b-fe692a4fa1bd'),
+  spray('d5f120f8-ff8c-4aac-92ea-f2b5acbe9475'),
+  title('de7caa6b-adf7-4588-bbd1-143831e786c6'),
+  other('');
+
+  const ItemKind(this.typeId);
+  final String typeId;
+
+  static ItemKind of(String typeId) => values.firstWhere((k) => k.typeId == typeId, orElse: () => other);
+}
+
 /// One of the four daily skins. Riot's OfferID is the skin's level-1 id; the catalog turns it into a skin.
 final class DailyOffer {
   const DailyOffer({required this.offerId, required this.vp});
@@ -8,33 +25,158 @@ final class DailyOffer {
   final int vp;
 }
 
-/// The parsed storefront. [raw] is kept for P6 (bundles, Night Market) so they need no second request.
-final class Shop {
-  const Shop({required this.daily, required this.dailyExpiresAt, required this.fetchedAt, required this.raw});
-  final List<DailyOffer> daily;
-  final DateTime dailyExpiresAt, fetchedAt;
-  final Map<String, dynamic> raw;
+final class BundleItem {
+  const BundleItem({
+    required this.kind,
+    required this.itemId,
+    required this.amount,
+    required this.basePrice,
+    required this.discountedPrice,
+  });
+  final ItemKind kind;
+  final String itemId;
+  final int amount, basePrice, discountedPrice;
 }
 
-/// Parses storefront v3. The reset time comes from Riot's own countdown, not a hardcoded 00:00 UTC.
+final class FeaturedBundle {
+  const FeaturedBundle({
+    required this.assetId,
+    required this.items,
+    required this.totalBase,
+    required this.totalDiscounted,
+    required this.expiresAt,
+    required this.wholesaleOnly,
+  });
+
+  /// Matches valorant-api.com `/v1/bundles` uuid (art and name).
+  final String assetId;
+  final List<BundleItem> items;
+  final int totalBase, totalDiscounted;
+  final DateTime expiresAt;
+
+  /// Only sold as a whole bundle, not item by item.
+  final bool wholesaleOnly;
+}
+
+final class NightMarketOffer {
+  const NightMarketOffer({required this.offerId, required this.basePrice, required this.price, required this.seen});
+  final SkinLevelId offerId;
+  final int basePrice, price;
+
+  /// Riot's own "revealed" flag. The app's tap-to-reveal is local only and never writes back.
+  final bool seen;
+
+  /// Computed from the prices: Riot's DiscountPercent field is undocumented as fraction vs. whole number.
+  int get discountPercent => basePrice == 0 ? 0 : (100 * (basePrice - price) / basePrice).round();
+}
+
+final class NightMarket {
+  const NightMarket({required this.offers, required this.expiresAt});
+  final List<NightMarketOffer> offers;
+  final DateTime expiresAt;
+}
+
+final class Shop {
+  const Shop({
+    required this.daily,
+    required this.dailyExpiresAt,
+    required this.bundles,
+    required this.nightMarket,
+    required this.fetchedAt,
+  });
+  final List<DailyOffer> daily;
+  final DateTime dailyExpiresAt, fetchedAt;
+  final List<FeaturedBundle> bundles;
+
+  /// Null outside Night Market events (the `BonusStore` key is absent then).
+  final NightMarket? nightMarket;
+}
+
+int _vp(Object? costMap) => ((costMap as Map?)?[vpCurrency] as num?)?.toInt() ?? 0;
+int _int(Object? n) => (n as num?)?.toInt() ?? 0;
+DateTime _after(DateTime t, Object? seconds) => t.add(Duration(seconds: _int(seconds)));
+
+/// Parses storefront v3. Every expiry comes from Riot's own countdowns, not a hardcoded 00:00 UTC.
 Shop parseShop(Object? json, {required DateTime fetchedAt}) {
   final raw = json! as Map<String, dynamic>;
   final panel = raw['SkinsPanelLayout'] as Map<String, dynamic>;
-  final remaining = (panel['SingleItemOffersRemainingDurationInSeconds'] as num).toInt();
+  final featured = raw['FeaturedBundle'] as Map<String, dynamic>?;
+  final bonus = raw['BonusStore'] as Map<String, dynamic>?;
+
   return Shop(
     daily: [
       for (final o in (panel['SingleItemStoreOffers'] as List).cast<Map<String, dynamic>>())
-        DailyOffer(
-          offerId: SkinLevelId(o['OfferID'] as String),
-          vp: ((o['Cost'] as Map?)?[vpCurrency] as num?)?.toInt() ?? 0,
+        DailyOffer(offerId: SkinLevelId(o['OfferID'] as String), vp: _vp(o['Cost'])),
+    ],
+    dailyExpiresAt: _after(fetchedAt, panel['SingleItemOffersRemainingDurationInSeconds']),
+    bundles: [
+      // `Bundles` lists every active bundle; the older single `Bundle` field only holds one of them.
+      for (final b in ((featured?['Bundles'] as List?) ?? const []).cast<Map<String, dynamic>>())
+        FeaturedBundle(
+          assetId: b['DataAssetID'] as String,
+          items: [
+            for (final i in (b['Items'] as List).cast<Map<String, dynamic>>())
+              BundleItem(
+                kind: ItemKind.of((i['Item'] as Map)['ItemTypeID'] as String),
+                itemId: (i['Item'] as Map)['ItemID'] as String,
+                amount: _int((i['Item'] as Map)['Amount']),
+                basePrice: _int(i['BasePrice']),
+                discountedPrice: _int(i['DiscountedPrice']),
+              ),
+          ],
+          totalBase: _vp(b['TotalBaseCost']),
+          totalDiscounted: _vp(b['TotalDiscountedCost']),
+          expiresAt: _after(fetchedAt, b['DurationRemainingInSeconds']),
+          wholesaleOnly: b['WholesaleOnly'] == true || b['WholesaleOnly'] == 1,
         ),
     ],
-    dailyExpiresAt: fetchedAt.add(Duration(seconds: remaining)),
+    nightMarket: bonus == null
+        ? null
+        : NightMarket(
+            offers: [
+              for (final o in (bonus['BonusStoreOffers'] as List).cast<Map<String, dynamic>>())
+                NightMarketOffer(
+                  offerId: SkinLevelId((o['Offer'] as Map)['OfferID'] as String),
+                  basePrice: _vp((o['Offer'] as Map)['Cost']),
+                  price: _vp(o['DiscountCosts']),
+                  seen: o['IsSeen'] == true || o['IsSeen'] == 1,
+                ),
+            ],
+            expiresAt: _after(fetchedAt, bonus['BonusStoreRemainingDurationInSeconds']),
+          ),
     fetchedAt: fetchedAt,
-    raw: raw,
   );
 }
 
 /// Offers the catalog can't name yet (e.g. a skin released before valorant-api.com updated).
-Iterable<DailyOffer> unresolvedOffers(Shop shop, Catalog catalog) =>
-    shop.daily.where((o) => !catalog.levelToSkin.containsKey(o.offerId));
+Iterable<SkinLevelId> unresolvedSkins(Shop shop, Catalog catalog) => [
+      ...shop.daily.map((o) => o.offerId),
+      ...?shop.nightMarket?.offers.map((o) => o.offerId),
+      for (final b in shop.bundles)
+        for (final i in b.items)
+          if (i.kind == ItemKind.skin) SkinLevelId(i.itemId),
+    ].where((id) => !catalog.levelToSkin.containsKey(id));
+
+/// What to show for any store item: a name and a picture, resolved through the catalog.
+/// Null when the catalog doesn't know it yet.
+({String name, String? icon})? describeItem(Catalog catalog, ItemKind kind, String id) {
+  switch (kind) {
+    case ItemKind.skin:
+      final skin = catalog.skins[catalog.levelToSkin[SkinLevelId(id)]];
+      return skin == null ? null : (name: skin.name, icon: skin.icon);
+    case ItemKind.chroma:
+      final skin = catalog.skins[catalog.chromaToSkin[ChromaId(id)]];
+      final chroma = skin?.chromas.where((c) => c.id == ChromaId(id)).firstOrNull;
+      return chroma == null ? null : (name: chroma.name, icon: chroma.icon ?? skin!.icon);
+    case ItemKind.buddy || ItemKind.card || ItemKind.spray || ItemKind.title:
+      final a = switch (kind) {
+        ItemKind.buddy => catalog.buddies[id],
+        ItemKind.card => catalog.cards[id],
+        ItemKind.spray => catalog.sprays[id],
+        _ => catalog.titles[id],
+      };
+      return a == null ? null : (name: a.name, icon: a.icon);
+    case ItemKind.other:
+      return null;
+  }
+}

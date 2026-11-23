@@ -14,6 +14,7 @@ import '../shop/shop_controller.dart';
 import 'diag.dart';
 import 'images.dart';
 import 'login_screen.dart';
+import 'shop_sections.dart';
 import 'skin_inspector.dart';
 
 class ShopTab extends ConsumerWidget {
@@ -93,7 +94,7 @@ class _ShopViewState extends ConsumerState<_ShopView> {
   @override
   Widget build(BuildContext context) {
     final catalog = widget.catalog;
-    if (catalog != null && unresolvedOffers(widget.shop, catalog).isNotEmpty) {
+    if (catalog != null && unresolvedSkins(widget.shop, catalog).isNotEmpty) {
       // A skin Riot sells that valorant-api.com doesn't list yet: re-check the catalog once this session.
       WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(catalogProvider.notifier).resyncOnce());
     }
@@ -114,6 +115,19 @@ class _ShopViewState extends ConsumerState<_ShopView> {
               _OfferCard(offer: offer, skin: catalog?.skins[catalog.levelToSkin[offer.offerId]], catalog: catalog),
           ],
         ),
+        if (widget.shop.nightMarket case final market?) ...[
+          const SizedBox(height: 20),
+          NightMarketSection(market: market, catalog: catalog),
+        ],
+        if (widget.shop.bundles.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          Text(
+            widget.shop.bundles.length == 1 ? 'Featured bundle' : 'Featured bundles',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          for (final b in widget.shop.bundles) BundleSection(bundle: b, catalog: catalog),
+        ],
         if (diagEnabled)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -165,7 +179,7 @@ class _OfferCard extends StatelessWidget {
             const SizedBox(height: 4),
             Row(children: [
               if (tier?.icon != null) ...[SkinImage(tier!.icon, width: 18, height: 18), const SizedBox(width: 4)],
-              Text('${formatVp(offer.vp)} VP', style: text.labelLarge?.copyWith(color: accent)),
+              Text(vp(offer.vp), style: text.labelLarge?.copyWith(color: accent)),
             ]),
           ]),
         ),
@@ -173,9 +187,6 @@ class _OfferCard extends StatelessWidget {
     );
   }
 }
-
-/// 1275 -> "1,275".
-String formatVp(int vp) => vp.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
 /// One timer for the whole tab, ticking once a second. Fires [onDone] once when Riot's reset passes.
 class _Countdown extends StatefulWidget {

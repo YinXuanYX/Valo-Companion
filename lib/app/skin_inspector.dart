@@ -110,7 +110,7 @@ class _InspectorState extends State<_Inspector> {
   }
 }
 
-/// Plays one preview MP4, looping, sized to its aspect ratio. Disposed when the sheet or the selection changes.
+/// Plays one preview MP4 with sound (mute button in the corner), looping, sized to its aspect ratio. Disposed when the sheet or the selection changes.
 class _VideoView extends StatefulWidget {
   const _VideoView(this.url, {super.key});
   final String url;
@@ -122,6 +122,7 @@ class _VideoView extends StatefulWidget {
 class _VideoViewState extends State<_VideoView> {
   late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
   bool _failed = false;
+  bool _muted = false;
 
   @override
   void initState() {
@@ -130,7 +131,7 @@ class _VideoViewState extends State<_VideoView> {
       if (!mounted) return;
       _c
         ..setLooping(true)
-        ..setVolume(0)
+        ..setVolume(1)
         ..play();
       setState(() {});
     }, onError: (Object _) {
@@ -148,6 +149,23 @@ class _VideoViewState extends State<_VideoView> {
   Widget build(BuildContext context) {
     if (_failed) return const SizedBox(height: 180, child: Center(child: Text("Couldn't play this preview.")));
     if (!_c.value.isInitialized) return const SizedBox(height: 180, child: Center(child: CircularProgressIndicator()));
-    return AspectRatio(aspectRatio: _c.value.aspectRatio, child: VideoPlayer(_c));
+    return AspectRatio(
+      aspectRatio: _c.value.aspectRatio,
+      child: Stack(children: [
+        VideoPlayer(_c),
+        Positioned(
+          right: 4,
+          bottom: 4,
+          child: IconButton.filledTonal(
+            tooltip: _muted ? 'Unmute' : 'Mute',
+            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+            onPressed: () => setState(() {
+              _muted = !_muted;
+              _c.setVolume(_muted ? 0 : 1);
+            }),
+          ),
+        ),
+      ]),
+    );
   }
 }

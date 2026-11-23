@@ -12,16 +12,17 @@ final skinImageCache = CacheManager(Config(
 
 /// A skin or weapon picture, decoded at display size (not the full-resolution PNG) and cached on disk.
 class SkinImage extends StatelessWidget {
-  const SkinImage(this.url, {super.key, required this.width, required this.height});
+  const SkinImage(this.url, {super.key, required this.width, required this.height, this.fit = BoxFit.contain});
 
   final String? url;
   final double width, height;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
     // `width: double.infinity` means "fill the row": measure it, since the decode size must be finite.
     if (!width.isFinite) {
-      return LayoutBuilder(builder: (_, c) => SkinImage(this.url, width: c.maxWidth, height: height));
+      return LayoutBuilder(builder: (_, c) => SkinImage(this.url, width: c.maxWidth, height: height, fit: fit));
     }
     final url = this.url;
     final fallback = SizedBox(width: width, height: height, child: const Icon(Icons.image_not_supported_outlined));
@@ -31,7 +32,7 @@ class SkinImage extends StatelessWidget {
       cacheManager: skinImageCache,
       width: width,
       height: height,
-      fit: BoxFit.contain,
+      fit: fit,
       memCacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
       fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => SizedBox(width: width, height: height),
