@@ -49,3 +49,5 @@ app.*.map.json
 
 # Gradle build output under android/ (root and spike)
 **/android/build/
+
+/apks/
