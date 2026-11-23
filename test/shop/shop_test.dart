@@ -97,7 +97,8 @@ void main() {
       puuid = 'puuid-2';
       http.routes['/store/v3/storefront/puuid-2'] = (200, _fixture);
       await app().read(shopProvider.future);
-      expect(http.requests.last, '/store/v3/storefront/puuid-2');
+      // Not `.last`: the catalog's background patch check can land after it.
+      expect(http.requests, contains('/store/v3/storefront/puuid-2'));
     });
 
     test('pull-to-refresh within 30 s is a no-op; after 30 s it fetches', () async {
