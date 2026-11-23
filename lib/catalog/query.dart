@@ -1,0 +1,88 @@
+import 'model.dart';
+
+enum OwnedFilter { all, owned, unowned }
+
+enum CatalogSort { rarityHighFirst, rarityLowFirst, name }
+
+/// Everything the Catalog tab can filter or sort by. Immutable; the tab swaps in a new one per change.
+final class CatalogFilter {
+  const CatalogFilter({
+    this.search = '',
+    this.category,
+    this.tierRanks = const {},
+    this.includeStandard = false,
+    this.owned = OwnedFilter.all,
+    this.sort = CatalogSort.rarityHighFirst,
+  });
+
+  final String search;
+  final WeaponCategory? category;
+
+  /// Empty means every tier.
+  final Set<int> tierRanks;
+
+  /// The 21 untiered weapon defaults ("Standard Vandal"); hidden unless asked for.
+  final bool includeStandard;
+  final OwnedFilter owned;
+  final CatalogSort sort;
+
+  CatalogFilter copyWith({
+    String? search,
+    WeaponCategory? Function()? category,
+    Set<int>? tierRanks,
+    bool? includeStandard,
+    OwnedFilter? owned,
+    CatalogSort? sort,
+  }) =>
+      CatalogFilter(
+        search: search ?? this.search,
+        category: category == null ? this.category : category(),
+        tierRanks: tierRanks ?? this.tierRanks,
+        includeStandard: includeStandard ?? this.includeStandard,
+        owned: owned ?? this.owned,
+        sort: sort ?? this.sort,
+      );
+}
+
+/// The skins to show. "Random Favorite Skin" placeholders never appear. [ownedSkins] is null when signed out,
+/// in which case the owned filter is ignored. Search matches skin or weapon name, ignoring case; skin names carry
+/// their bundle/theme ("RGX", "Kuronami", "Prime").
+List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSkins}) {
+  final needle = f.search.trim().toLowerCase();
+  final rows = <Skin>[];
+  for (final s in catalog.skins.values) {
+    if (s.kind == SkinKind.randomFavorite) continue;
+    if (s.kind == SkinKind.standard && !f.includeStandard) continue;
+    final weapon = catalog.weapons[s.weapon];
+    if (f.category != null && weapon?.category != f.category) continue;
+    if (f.tierRanks.isNotEmpty && (s.tier == null || !f.tierRanks.contains(s.tier!.rank))) {
+      if (!(s.kind == SkinKind.standard && f.includeStandard)) continue;
+    }
+    if (ownedSkins != null) {
+      final isOwned = ownedSkins.contains(s.id);
+      if (f.owned == OwnedFilter.owned && !isOwned) continue;
+      if (f.owned == OwnedFilter.unowned && isOwned) continue;
+    }
+    if (needle.isNotEmpty &&
+        !s.name.toLowerCase().contains(needle) &&
+        !(weapon?.name.toLowerCase().contains(needle) ?? false)) {
+      continue;
+    }
+    rows.add(s);
+  }
+
+  int byName(Skin a, Skin b) => a.name.compareTo(b.name);
+  int rank(Skin s) => s.tier?.rank ?? -1; // Standard sorts below Select
+  rows.sort(switch (f.sort) {
+    CatalogSort.name => byName,
+    CatalogSort.rarityHighFirst => (a, b) {
+        final r = rank(b).compareTo(rank(a));
+        return r != 0 ? r : byName(a, b);
+      },
+    CatalogSort.rarityLowFirst => (a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : byName(a, b);
+      },
+  });
+  return rows;
+}

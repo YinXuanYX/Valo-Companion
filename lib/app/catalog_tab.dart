@@ -1,20 +1,27 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/auth_controller.dart';
+import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
+import '../catalog/query.dart';
+import '../owned/model.dart';
+import '../owned/owned_controller.dart';
 import 'diag.dart';
 import 'images.dart';
+import 'owned_tab.dart' show categoryLabels;
 import 'skin_inspector.dart';
 
-/// P2: a plain, offline-capable list of every skin. Search, filters and art arrive in P9.
+/// Every skin in the game, offline: search, weapon and tier filters, rarity or A–Z sort, and owned badges when
+/// signed in.
 class CatalogTab extends ConsumerWidget {
   const CatalogTab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return switch (ref.watch(catalogProvider)) {
-      AsyncData(:final value) => _SkinList(value),
+      AsyncData(:final value) => _CatalogView(value),
       AsyncError(:final error) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Text("Couldn't download the skin catalog.\nCheck your connection.", textAlign: TextAlign.center),
@@ -34,57 +41,170 @@ class CatalogTab extends ConsumerWidget {
   }
 }
 
-class _SkinList extends StatefulWidget {
-  const _SkinList(this.catalog);
+class _CatalogView extends ConsumerStatefulWidget {
+  const _CatalogView(this.catalog);
   final Catalog catalog;
 
   @override
-  State<_SkinList> createState() => _SkinListState();
+  ConsumerState<_CatalogView> createState() => _CatalogViewState();
 }
 
-class _SkinListState extends State<_SkinList> {
-  late List<Skin> _skins;
+class _CatalogViewState extends ConsumerState<_CatalogView> {
+  CatalogFilter _filter = const CatalogFilter();
+  final _search = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _skins = _sorted(widget.catalog);
     recordProbe('cat');
   }
 
   @override
-  void didUpdateWidget(_SkinList old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.catalog, widget.catalog)) _skins = _sorted(widget.catalog);
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
-  static List<Skin> _sorted(Catalog c) =>
-      c.skins.values.where((s) => s.kind != SkinKind.randomFavorite).toList()..sort((a, b) => a.name.compareTo(b.name));
+  void _set(CatalogFilter f) => setState(() => _filter = f);
 
   @override
   Widget build(BuildContext context) {
-    final weapons = widget.catalog.weapons;
-    return ListView.builder(
-      itemCount: _skins.length + 1,
-      itemExtent: 72,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return ListTile(title: Text('${_skins.length} skins', style: Theme.of(context).textTheme.titleMedium));
-        }
-        final s = _skins[i - 1];
-        final tier = s.tier;
-        return ListTile(
-          dense: true,
-          onTap: () => showSkinInspector(context, s, widget.catalog),
-          leading: SkinImage(s.icon, width: 96, height: 48),
-          title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(weapons[s.weapon]?.name ?? ''),
-          trailing: Text(
-            tier?.name ?? 'Standard',
-            style: TextStyle(color: tier == null ? null : Color(tier.argb), fontWeight: FontWeight.w600),
-          ),
-        );
+    final catalog = widget.catalog;
+    final signedIn = ref.watch(authProvider) is SignedIn;
+    final owned = signedIn ? ref.watch(ownedProvider).value : null;
+    final ownedList = owned == null ? null : ownedSkins(owned, catalog);
+    final ownedIds = ownedList?.map((o) => o.skin.id).toSet();
+    final ownedBySkin = {for (final o in ownedList ?? const <OwnedSkin>[]) o.skin.id: o};
+    final skins = queryCatalog(catalog, _filter, ownedSkins: ownedIds);
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n is ScrollStartNotification) frameStatsStart();
+        if (n is ScrollEndNotification) frameStatsReport('catalog scroll');
+        return false;
       },
+      child: CustomScrollView(slivers: [
+        SliverToBoxAdapter(child: _filters(context, catalog, skins.length, ownedIds != null)),
+        SliverFixedExtentList(
+          itemExtent: 72,
+          delegate: SliverChildBuilderDelegate(
+            childCount: skins.length,
+            (context, i) => _row(context, skins[i], catalog, ownedIds, ownedBySkin[skins[i].id]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _filters(BuildContext context, Catalog catalog, int count, bool canFilterOwned) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(
+          controller: _search,
+          decoration: InputDecoration(
+            hintText: 'Search skins, e.g. Kuronami, Prime, Vandal',
+            prefixIcon: const Icon(Icons.search),
+            isDense: true,
+            border: const OutlineInputBorder(),
+            suffixIcon: _filter.search.isEmpty
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _search.clear();
+                      _set(_filter.copyWith(search: ''));
+                    },
+                  ),
+          ),
+          onChanged: (v) => _set(_filter.copyWith(search: v)),
+        ),
+        const SizedBox(height: 8),
+        _chipRow([
+          for (final c in [null, ...WeaponCategory.values])
+            ChoiceChip(
+              label: Text(c == null ? 'All weapons' : categoryLabels[c]!),
+              selected: _filter.category == c,
+              onSelected: (_) => _set(_filter.copyWith(category: () => c)),
+            ),
+        ]),
+        const SizedBox(height: 4),
+        _chipRow([
+          for (final tier in catalog.tiers.reversed)
+            FilterChip(
+              avatar: SkinImage(tier.icon, width: 18, height: 18),
+              label: Text(tier.name),
+              selectedColor: Color(tier.argb).withValues(alpha: 0.35),
+              selected: _filter.tierRanks.contains(tier.rank),
+              onSelected: (on) => _set(_filter.copyWith(
+                tierRanks: on ? {..._filter.tierRanks, tier.rank} : ({..._filter.tierRanks}..remove(tier.rank)),
+              )),
+            ),
+          FilterChip(
+            label: const Text('Standard'),
+            selected: _filter.includeStandard,
+            onSelected: (on) => _set(_filter.copyWith(includeStandard: on)),
+          ),
+        ]),
+        const SizedBox(height: 4),
+        Row(children: [
+          Text('$count skins', style: t.titleSmall),
+          const Spacer(),
+          if (canFilterOwned)
+            SegmentedButton<OwnedFilter>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: const [
+                ButtonSegment(value: OwnedFilter.all, label: Text('All')),
+                ButtonSegment(value: OwnedFilter.owned, label: Text('Owned')),
+                ButtonSegment(value: OwnedFilter.unowned, label: Text('Unowned')),
+              ],
+              selected: {_filter.owned},
+              onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
+            ),
+          PopupMenuButton<CatalogSort>(
+            tooltip: 'Sort',
+            icon: const Icon(Icons.sort),
+            initialValue: _filter.sort,
+            onSelected: (s) => _set(_filter.copyWith(sort: s)),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: CatalogSort.rarityHighFirst, child: Text('Rarity: highest first')),
+              PopupMenuItem(value: CatalogSort.rarityLowFirst, child: Text('Rarity: lowest first')),
+              PopupMenuItem(value: CatalogSort.name, child: Text('Name A–Z')),
+            ],
+          ),
+        ]),
+      ]),
+    );
+  }
+
+  static Widget _chipRow(List<Widget> chips) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [for (final c in chips) Padding(padding: const EdgeInsets.only(right: 6), child: c)]),
+      );
+
+  Widget _row(BuildContext context, Skin s, Catalog catalog, Set<SkinId>? ownedIds, OwnedSkin? owned) {
+    final tier = s.tier;
+    final isOwned = ownedIds?.contains(s.id) ?? false;
+    return ListTile(
+      dense: true,
+      onTap: () => showSkinInspector(context, s, catalog, owned: owned),
+      leading: SkinImage(s.icon, width: 96, height: 48),
+      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(catalog.weapons[s.weapon]?.name ?? ''),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (isOwned) ...[
+          Icon(Icons.check_circle, size: 18, color: Theme.of(context).colorScheme.primary, semanticLabel: 'Owned'),
+          const SizedBox(width: 6),
+        ],
+        if (tier?.icon != null) SkinImage(tier!.icon, width: 18, height: 18),
+        const SizedBox(width: 4),
+        Text(
+          tier?.name ?? 'Standard',
+          style: TextStyle(color: tier == null ? null : Color(tier.argb), fontWeight: FontWeight.w600),
+        ),
+      ]),
     );
   }
 }
