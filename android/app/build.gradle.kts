@@ -15,8 +15,7 @@ plugins {
 android {
     namespace = "dev.personal.valo_companion"
     compileSdk = flutter.compileSdkVersion
-    // NDK 28.2 (flutter.ndkVersion) failed to download twice on this network; 27 builds fine. Revert once 28.2 installs.
-    ndkVersion = "27.0.12077973"
+    ndkVersion = flutter.ndkVersion
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -1,0 +1,37 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Disk cache for skin art. The library default keeps only 200 files for 30 days, which a 1,400-skin
+/// catalog would churn through; this keeps every image you've seen for a year, so they work offline.
+final skinImageCache = CacheManager(Config(
+  'skinImages',
+  stalePeriod: const Duration(days: 365),
+  maxNrOfCacheObjects: 5000,
+));
+
+/// A skin or weapon picture, decoded at display size (not the full-resolution PNG) and cached on disk.
+class SkinImage extends StatelessWidget {
+  const SkinImage(this.url, {super.key, required this.width, required this.height});
+
+  final String? url;
+  final double width, height;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = this.url;
+    final fallback = SizedBox(width: width, height: height, child: const Icon(Icons.image_not_supported_outlined));
+    if (url == null) return fallback;
+    return CachedNetworkImage(
+      imageUrl: url,
+      cacheManager: skinImageCache,
+      width: width,
+      height: height,
+      fit: BoxFit.contain,
+      memCacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
+      fadeInDuration: const Duration(milliseconds: 120),
+      placeholder: (_, _) => SizedBox(width: width, height: height),
+      errorWidget: (_, _, _) => fallback,
+    );
+  }
+}

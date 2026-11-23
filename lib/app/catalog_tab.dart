@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import 'diag.dart';
+import 'images.dart';
 
 /// P2: a plain, offline-capable list of every skin. Search, filters and art arrive in P9.
 class CatalogTab extends ConsumerWidget {
@@ -64,7 +65,7 @@ class _SkinListState extends State<_SkinList> {
     final weapons = widget.catalog.weapons;
     return ListView.builder(
       itemCount: _skins.length + 1,
-      itemExtent: 56,
+      itemExtent: 72,
       itemBuilder: (context, i) {
         if (i == 0) {
           return ListTile(title: Text('${_skins.length} skins', style: Theme.of(context).textTheme.titleMedium));
@@ -73,6 +74,7 @@ class _SkinListState extends State<_SkinList> {
         final tier = s.tier;
         return ListTile(
           dense: true,
+          leading: SkinImage(s.icon, width: 96, height: 48),
           title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(weapons[s.weapon]?.name ?? ''),
           trailing: Text(
