@@ -168,10 +168,12 @@ Iterable<SkinLevelId> unresolvedSkins(Shop shop, Catalog catalog) => [
       final skin = catalog.skins[catalog.chromaToSkin[ChromaId(id)]];
       final chroma = skin?.chromas.where((c) => c.id == ChromaId(id)).firstOrNull;
       return chroma == null ? null : (name: chroma.name, icon: chroma.icon ?? skin!.icon);
-    case ItemKind.buddy || ItemKind.card || ItemKind.spray || ItemKind.title:
+    case ItemKind.card:
+      final c = catalog.cards[id];
+      return c == null ? null : (name: c.name, icon: c.icon);
+    case ItemKind.buddy || ItemKind.spray || ItemKind.title:
       final a = switch (kind) {
         ItemKind.buddy => catalog.buddies[id],
-        ItemKind.card => catalog.cards[id],
         ItemKind.spray => catalog.sprays[id],
         _ => catalog.titles[id],
       };

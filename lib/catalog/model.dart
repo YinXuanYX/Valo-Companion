@@ -81,6 +81,41 @@ final class Accessory {
   final String? icon;
 }
 
+/// A player card in its three crops: [small] square (avatar), [wide] banner, [large] tall portrait.
+final class PlayerCard {
+  const PlayerCard({required this.id, required this.name, required this.small, required this.wide, required this.large});
+  final String id;
+  final String name;
+  final String? small, wide, large;
+
+  /// The banner crop, which the shop and loadout show.
+  String? get icon => wide;
+}
+
+/// One competitive rank, from the current episode's tier table. [tier] is Riot's number: 0 is Unranked, 3 is
+/// Iron 1, 27 is Radiant.
+final class RankTier {
+  const RankTier({required this.tier, required this.name, required this.argb, required this.icon});
+  final int tier;
+  final String name; // "GOLD 2"
+  final int argb;
+  final String? icon;
+}
+
+/// A competitive act. [title] is the game's own label, e.g. "V26 // ACT VI".
+final class Act {
+  const Act({required this.id, required this.title, required this.start, required this.end});
+  final String id, title;
+  final DateTime start, end;
+}
+
+/// The frame around the account level, which changes every 20 levels.
+final class LevelBorder {
+  const LevelBorder({required this.startingLevel, required this.badge});
+  final int startingLevel;
+  final String? badge; // the plate the level number sits on
+}
+
 final class BundleArt {
   const BundleArt({required this.id, required this.name, required this.banner, required this.vertical});
   final String id;
@@ -102,6 +137,9 @@ final class Catalog {
     required this.cards,
     required this.sprays,
     required this.titles,
+    required this.ranks,
+    required this.acts,
+    required this.levelBorders,
   });
 
   final String manifestId, clientVersion;
@@ -114,5 +152,18 @@ final class Catalog {
 
   /// Keyed by buddy id AND buddy-level id: store bundles use level ids, loadouts use both.
   final Map<String, Accessory> buddies;
-  final Map<String, Accessory> cards, sprays, titles;
+  final Map<String, PlayerCard> cards;
+  final Map<String, Accessory> sprays, titles;
+
+  /// Keyed by [RankTier.tier].
+  final Map<int, RankTier> ranks;
+  final Map<String, Act> acts;
+  final List<LevelBorder> levelBorders; // ascending startingLevel
+
+  Act? actAt(DateTime t) => acts.values.where((a) => !t.isBefore(a.start) && t.isBefore(a.end)).firstOrNull;
+
+  LevelBorder? borderFor(int level) => levelBorders.lastWhere(
+        (b) => b.startingLevel <= level,
+        orElse: () => levelBorders.firstOrNull ?? const LevelBorder(startingLevel: 1, badge: null),
+      );
 }

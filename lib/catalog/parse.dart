@@ -9,14 +9,18 @@ const catalogEndpoints = {
   'playercards': '/v1/playercards',
   'sprays': '/v1/sprays',
   'playertitles': '/v1/playertitles',
+  'competitivetiers': '/v1/competitivetiers',
+  'seasons': '/v1/seasons',
+  'levelborders': '/v1/levelborders',
 };
 
 /// Fields the app never reads. Dropping them before caching keeps the on-disk catalog small and fast to decode.
 const _unused = {
   'assetPath', 'weaponStats', 'shopData', 'killStreamIcon', 'wallpaper', 'levelItem', 'contentEditionUuid',
-  'themeUuid', 'juiceValue', 'juiceCost', 'smallArt', 'largeArt', 'animationPng', 'animationGif',
+  'themeUuid', 'juiceValue', 'juiceCost', 'animationPng', 'animationGif', 'smallPlayerCardAppearance',
   'fullTransparentIcon', 'isHiddenIfNotOwned', 'hideIfNotOwned', 'useAdditiveColor', 'extraDescription',
-  'promoDescription', 'description', 'logoIcon', 'isNullSpray', 'charmLevel',
+  'promoDescription', 'description', 'logoIcon', 'isNullSpray', 'charmLevel', 'rankTriangleDownIcon',
+  'rankTriangleUpIcon', 'backgroundColor', 'smallIcon', 'assetObjectName',
 };
 
 /// Recursively removes [_unused] keys.
@@ -28,6 +32,9 @@ Object? prune(Object? json) => switch (json) {
       List<dynamic> l => [for (final x in l) prune(x)],
       _ => json,
     };
+
+/// valorant-api.com colours are RRGGBBAA; the alpha is dropped so the colour is always opaque.
+int _rgba(String? hex) => 0xFF000000 | int.parse((hex ?? 'ffffffff').substring(0, 6), radix: 16);
 
 /// Builds the [Catalog] from each endpoint's `data` array (live or cached; same shape).
 Catalog parseCatalog({
@@ -43,7 +50,7 @@ Catalog parseCatalog({
         id: t['uuid'] as String,
         name: t['devName'] as String,
         rank: (t['rank'] as num).toInt(),
-        argb: 0xFF000000 | int.parse((t['highlightColor'] as String).substring(0, 6), radix: 16),
+        argb: _rgba(t['highlightColor'] as String),
         icon: t['displayIcon'] as String?,
       ),
   ]..sort((a, b) => a.rank.compareTo(b.rank));
@@ -148,8 +155,42 @@ Catalog parseCatalog({
         ),
     },
     buddies: buddies,
-    cards: index('playercards', iconKey: 'wideArt'),
+    cards: {
+      for (final c in rows('playercards'))
+        c['uuid'] as String: PlayerCard(
+          id: c['uuid'] as String,
+          name: c['displayName'] as String? ?? '',
+          small: c['smallArt'] as String?,
+          wide: c['wideArt'] as String?,
+          large: c['largeArt'] as String?,
+        ),
+    },
     sprays: index('sprays', iconKey: 'fullIcon'),
     titles: index('playertitles', nameKey: 'titleText', iconKey: null),
+    ranks: {
+      // One table per tier-system revision; the last is the one in use.
+      for (final t in ((rows('competitivetiers').lastOrNull?['tiers'] as List?) ?? const []).cast<Map<String, dynamic>>())
+        if (t['largeIcon'] != null || t['tier'] == 0)
+          (t['tier'] as num).toInt(): RankTier(
+            tier: (t['tier'] as num).toInt(),
+            name: t['tierName'] as String,
+            argb: _rgba(t['color'] as String?),
+            icon: t['largeIcon'] as String?,
+          ),
+    },
+    acts: {
+      for (final s in rows('seasons'))
+        if (s['type'] == 'EAresSeasonType::Act')
+          s['uuid'] as String: Act(
+            id: s['uuid'] as String,
+            title: s['title'] as String? ?? s['displayName'] as String,
+            start: DateTime.parse(s['startTime'] as String),
+            end: DateTime.parse(s['endTime'] as String),
+          ),
+    },
+    levelBorders: [
+      for (final l in rows('levelborders'))
+        LevelBorder(startingLevel: (l['startingLevel'] as num).toInt(), badge: l['levelNumberAppearance'] as String?),
+    ]..sort((a, b) => a.startingLevel.compareTo(b.startingLevel)),
   );
 }

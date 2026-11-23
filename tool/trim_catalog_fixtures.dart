@@ -19,6 +19,9 @@ const _bundles = {'a4102640-42ce-c5e8-562a-06937ec4d844', 'afdba6be-446d-81c3-bf
 const _buddyLevels = {'07139eca-4bc6-7e06-e0ce-3a8d12530ffe'};
 const _cards = {'f35491d4-40a6-9988-1d9e-c097b445428a'};
 const _sprays = {'f11aebd4-46f9-25ae-4715-25b76062d7e7'};
+const _tiers = {0, 1, 14, 21, 27}; // Unranked, an unused slot (dropped by the parser), Gold, Ascendant, Radiant
+const _acts = {'8102cd81-43a0-d0d7-bd59-47b8fe9bed1b', 'd816f426-48ea-f052-117f-9697a155b319', '3737c391-497a-6e82-aeb5-cc9f701f72e2'};
+const _borders = {1, 20, 40};
 const _titles = {'f8c974b0-4e0c-c0e6-174d-c1b6d990b2a6', 'a5d0a0db-47cf-d1c4-c441-2db1688457c8'};
 
 void main(List<String> args) {
@@ -56,4 +59,15 @@ void main(List<String> args) {
   write('playercards', [for (final c in read('playercards')) if (_cards.contains(c['uuid'])) c]);
   write('sprays', [for (final s in read('sprays')) if (_sprays.contains(s['uuid'])) s]);
   write('playertitles', [for (final t in read('playertitles')) if (_titles.contains(t['uuid'])) t]);
+  // First and last tier tables: the parser must pick the last one.
+  final tables = read('competitivetiers');
+  write('competitivetiers', [
+    for (final (i, table) in [tables.first, tables.last].indexed)
+      {
+        ...table,
+        'tiers': [for (final t in table['tiers'] as List) if ((i == 0 ? {0, 14} : _tiers).contains((t as Map)['tier'])) t],
+      },
+  ]);
+  write('seasons', [for (final s in read('seasons')) if (_acts.contains(s['uuid'])) s]);
+  write('levelborders', [for (final b in read('levelborders')) if (_borders.contains(b['startingLevel'])) b]);
 }

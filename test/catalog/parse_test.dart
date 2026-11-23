@@ -64,6 +64,34 @@ void main() {
     expect(catalog.bundles['a4102640-42ce-c5e8-562a-06937ec4d844']?.banner, isNotNull);
   });
 
+  test('player cards keep all three crops; the banner is what the shop shows', () {
+    final card = catalog.cards['f35491d4-40a6-9988-1d9e-c097b445428a']!;
+    expect(card.small, endsWith('smallart.png'));
+    expect(card.large, endsWith('largeart.png'));
+    expect(card.icon, endsWith('wideart.png'));
+  });
+
+  test('ranks come from the newest tier table, without the unused slots', () {
+    expect(catalog.ranks.keys, unorderedEquals([0, 14, 21, 27]));
+    expect(catalog.ranks[21]!.name, 'ASCENDANT 1');
+    expect(catalog.ranks[21]!.argb, 0xFF6AE2AF);
+    expect(catalog.ranks[21]!.icon, contains('03621f52-342b-cf4e-4f86-9350a49c6d04')); // the Episode 5 table
+  });
+
+  test('acts are found by date and carry the game label; episodes are not acts', () {
+    expect(catalog.acts, hasLength(2));
+    expect(catalog.actAt(DateTime.utc(2026, 11, 23))?.title, 'V26 // ACT VI');
+    expect(catalog.actAt(DateTime.utc(2026, 9, 1))?.title, 'V26 // ACT V');
+    expect(catalog.actAt(DateTime.utc(2030)), isNull);
+  });
+
+  test('level borders change every 20 levels', () {
+    expect(catalog.borderFor(1)!.startingLevel, 1);
+    expect(catalog.borderFor(19)!.startingLevel, 1);
+    expect(catalog.borderFor(20)!.startingLevel, 20);
+    expect(catalog.borderFor(250)!.startingLevel, 40); // highest border in the fixture
+  });
+
   test('pruning drops unused fields without changing the parsed catalog', () {
     final pruned = {for (final e in fixtureData().entries) e.key: prune(e.value) as List<dynamic>};
     expect(jsonEncode(pruned), isNot(contains('assetPath')));

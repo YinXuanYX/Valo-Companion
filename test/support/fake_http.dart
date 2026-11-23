@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:valo_companion/catalog/parse.dart' show catalogEndpoints;
 
 /// Serves canned responses by URL path and records every path requested.
 class FakeHttp implements HttpClientAdapter {
@@ -61,14 +62,6 @@ Map<String, (int, String)> valapiRoutes({String manifestId = 'M1'}) => {
           'data': {'manifestId': manifestId, 'riotClientVersion': 'release-13.10-shipping-18-5893614'},
         }),
       ),
-      for (final (name, path) in [
-        ('weapons', '/v1/weapons'),
-        ('contenttiers', '/v1/contenttiers'),
-        ('bundles', '/v1/bundles'),
-        ('buddies', '/v1/buddies'),
-        ('playercards', '/v1/playercards'),
-        ('sprays', '/v1/sprays'),
-        ('playertitles', '/v1/playertitles'),
-      ])
+      for (final MapEntry(key: name, value: path) in catalogEndpoints.entries)
         path: (200, File('test/fixtures/valapi/$name.json').readAsStringSync()),
     };
