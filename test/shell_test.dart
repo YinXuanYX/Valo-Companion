@@ -10,20 +10,24 @@ import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/catalog/store.dart';
 import 'package:valo_companion/main.dart';
 
+import 'package:valo_companion/common/providers.dart';
+
 import 'support/fake_http.dart';
+import 'support/temp_dir.dart';
 
 void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('shell_test'));
   tearDown(() {
     FakeHttp.closeAll();
-    dir.deleteSync(recursive: true);
+    deleteTempDir(dir);
   });
 
   Widget app() {
     final http = FakeHttp({});
     return ProviderScope(
       overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
         dioProvider.overrideWithValue(http.dio()),
         catalogStoreProvider.overrideWithValue(CatalogStore(Directory('${dir.path}/catalog'), http.dio())),
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
@@ -38,10 +42,15 @@ void main() {
     await tester.pumpWidget(app());
 
     // IndexedStack keeps every tab built, so assert which one is on screen (hit-testable).
-    // Catalog shows its own content (a loading or error state here), so it is checked by that instead.
+    // Each tab is identified by text only it shows; Catalog shows a loading or error state here.
+    const marks = {
+      'Shop': 'Sign in to see your daily shop.',
+      'Loadout': 'Loadout tab',
+      'Owned': 'Owned tab',
+    };
     void expectVisible(String label) {
-      for (final l in ['Shop', 'Loadout', 'Owned']) {
-        expect(find.text('$l tab').hitTestable(), l == label ? findsOneWidget : findsNothing);
+      for (final e in marks.entries) {
+        expect(find.text(e.value).hitTestable(), e.key == label ? findsOneWidget : findsNothing);
       }
     }
 
@@ -55,13 +64,13 @@ void main() {
 
   testWidgets('top bar offers sign-in when signed out and shows the Riot ID when signed in', (tester) async {
     await tester.pumpWidget(app());
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'Sign in'), findsOneWidget);
 
     File('${dir.path}/account.json').writeAsStringSync(jsonEncode(
         const Account(puuid: Puuid('p'), shard: Shard.ap, gameName: 'Player', tagLine: 'TAG').toJson()));
     await tester.pumpWidget(const SizedBox()); // unmount, then relaunch with the saved account
     await tester.pumpWidget(app());
     expect(find.text('Player#TAG'), findsOneWidget);
-    expect(find.text('Sign in'), findsNothing);
+    expect(find.widgetWithText(AppBar, 'Sign in'), findsNothing);
   });
 }

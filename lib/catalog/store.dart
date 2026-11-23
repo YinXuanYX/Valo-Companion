@@ -12,10 +12,15 @@ import 'parse.dart';
 /// `meta.json` is written last and deleted first, so a crash mid-write leaves "no catalog" (next launch
 /// re-syncs) rather than a mix of two patches.
 class CatalogStore {
-  CatalogStore(this.dir, this._dio);
+  CatalogStore(this.dir, this._dio, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
   final Directory dir;
   final Dio _dio;
+  final DateTime Function() _clock;
+
+  /// Re-download even on the same patch after this long, in case valorant-api.com corrected or added data
+  /// without a new manifest.
+  static const maxAge = Duration(days: 7);
   static const _base = 'https://valorant-api.com';
 
   File _file(String name) => File('${dir.path}/$name.json');
@@ -32,14 +37,17 @@ class CatalogStore {
     }
   }
 
-  /// Downloads the catalog when the live patch differs from the cache (or always, with [force]).
+  /// Downloads the catalog when the live patch differs from the cache, the cache is older than [maxAge],
+  /// or [force] is set.
   /// Returns the new catalog, or null when the cache is already current.
   /// Throws on any network or parse failure, leaving the cache untouched.
   Future<Catalog?> sync({bool force = false}) async {
     final version = (await _dio.get<Map<String, dynamic>>('$_base/v1/version')).data!['data'] as Map<String, dynamic>;
     final manifestId = version['manifestId'] as String;
     final clientVersion = version['riotClientVersion'] as String;
-    if (!force && manifestId == await _cachedManifest()) return null;
+    final (cachedManifest, syncedAt) = await _cachedMeta();
+    final fresh = syncedAt != null && _clock().difference(syncedAt) < maxAge;
+    if (!force && fresh && manifestId == cachedManifest) return null;
 
     // Cold valorant-api.com responses took 8-18 s in P0, so allow a long read.
     final bodies = Map.fromEntries(await Future.wait(catalogEndpoints.entries.map((e) async {
@@ -56,15 +64,20 @@ class CatalogStore {
     for (final e in pruned.entries) {
       await _writeAtomically(_file(e.key), e.value);
     }
-    await _writeAtomically(_meta, jsonEncode({'manifestId': manifestId, 'clientVersion': clientVersion}));
+    await _writeAtomically(_meta, jsonEncode({
+      'manifestId': manifestId,
+      'clientVersion': clientVersion,
+      'syncedAt': _clock().toIso8601String(),
+    }));
     return catalog;
   }
 
-  Future<String?> _cachedManifest() async {
+  Future<(String?, DateTime?)> _cachedMeta() async {
     try {
-      return (jsonDecode(await _meta.readAsString()) as Map)['manifestId'] as String?;
+      final m = jsonDecode(await _meta.readAsString()) as Map;
+      return (m['manifestId'] as String?, DateTime.tryParse(m['syncedAt'] as String? ?? ''));
     } on Object {
-      return null;
+      return (null, null);
     }
   }
 

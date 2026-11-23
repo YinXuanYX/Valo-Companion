@@ -10,6 +10,7 @@ import 'auth/auth_controller.dart';
 import 'auth/hidden_reauth.dart';
 import 'catalog/providers.dart';
 import 'catalog/store.dart';
+import 'common/providers.dart';
 import 'platform.dart';
 
 Future<void> main() async {
@@ -19,6 +20,7 @@ Future<void> main() async {
   final reauth = HiddenReauth();
   runApp(ProviderScope(
     overrides: [
+      filesDirProvider.overrideWithValue(files),
       dioProvider.overrideWithValue(dio),
       catalogStoreProvider.overrideWithValue(CatalogStore(Directory('$files/catalog'), dio)),
       accountFileProvider.overrideWithValue(File('$files/account.json')),

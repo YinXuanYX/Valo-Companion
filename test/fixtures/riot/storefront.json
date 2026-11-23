@@ -1,0 +1,899 @@
+{
+ "FeaturedBundle": {
+  "Bundle": {
+   "ID": "60c11630-a12b-445b-8896-88591b8ddc00",
+   "DataAssetID": "a4102640-42ce-c5e8-562a-06937ec4d844",
+   "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+   "Items": [
+    {
+     "Item": {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+      "Amount": 1
+     },
+     "BasePrice": 2550,
+     "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+     "DiscountPercent": 1,
+     "DiscountedPrice": 0,
+     "IsPromoItem": false
+    },
+    {
+     "Item": {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+      "Amount": 1
+     },
+     "BasePrice": 1275,
+     "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+     "DiscountPercent": 0,
+     "DiscountedPrice": 1275,
+     "IsPromoItem": false
+    },
+    {
+     "Item": {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+      "Amount": 1
+     },
+     "BasePrice": 1275,
+     "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+     "DiscountPercent": 0,
+     "DiscountedPrice": 1275,
+     "IsPromoItem": false
+    },
+    {
+     "Item": {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+      "Amount": 1
+     },
+     "BasePrice": 1275,
+     "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+     "DiscountPercent": 0,
+     "DiscountedPrice": 1275,
+     "IsPromoItem": false
+    },
+    {
+     "Item": {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+      "Amount": 1
+     },
+     "BasePrice": 1275,
+     "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+     "DiscountPercent": 0,
+     "DiscountedPrice": 1275,
+     "IsPromoItem": false
+    }
+   ],
+   "ItemOffers": [
+    {
+     "BundleItemOfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+     "Offer": {
+      "OfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+      "IsDirectPurchase": true,
+      "StartDate": "0001-01-01T00:00:00Z",
+      "Cost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 2550
+      },
+      "Rewards": [
+       {
+        "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+        "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+        "Quantity": 1
+       }
+      ]
+     },
+     "DiscountPercent": 1,
+     "DiscountedCost": {
+      "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 0
+     }
+    },
+    {
+     "BundleItemOfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+     "Offer": {
+      "OfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+      "IsDirectPurchase": true,
+      "StartDate": "0001-01-01T00:00:00Z",
+      "Cost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      },
+      "Rewards": [
+       {
+        "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+        "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+        "Quantity": 1
+       }
+      ]
+     },
+     "DiscountPercent": 0,
+     "DiscountedCost": {
+      "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+     }
+    },
+    {
+     "BundleItemOfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+     "Offer": {
+      "OfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+      "IsDirectPurchase": true,
+      "StartDate": "0001-01-01T00:00:00Z",
+      "Cost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      },
+      "Rewards": [
+       {
+        "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+        "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+        "Quantity": 1
+       }
+      ]
+     },
+     "DiscountPercent": 0,
+     "DiscountedCost": {
+      "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+     }
+    },
+    {
+     "BundleItemOfferID": "04d159f7-448a-c33a-9114-459a95711644",
+     "Offer": {
+      "OfferID": "04d159f7-448a-c33a-9114-459a95711644",
+      "IsDirectPurchase": true,
+      "StartDate": "0001-01-01T00:00:00Z",
+      "Cost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      },
+      "Rewards": [
+       {
+        "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+        "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+        "Quantity": 1
+       }
+      ]
+     },
+     "DiscountPercent": 0,
+     "DiscountedCost": {
+      "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+     }
+    },
+    {
+     "BundleItemOfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+     "Offer": {
+      "OfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+      "IsDirectPurchase": true,
+      "StartDate": "0001-01-01T00:00:00Z",
+      "Cost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      },
+      "Rewards": [
+       {
+        "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+        "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+        "Quantity": 1
+       }
+      ]
+     },
+     "DiscountPercent": 0,
+     "DiscountedCost": {
+      "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+     }
+    }
+   ],
+   "TotalBaseCost": {
+    "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 7650
+   },
+   "TotalDiscountedCost": {
+    "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 5100
+   },
+   "TotalDiscountPercent": 0.334,
+   "DurationRemainingInSeconds": 747038,
+   "WholesaleOnly": false,
+   "IsGiftable": 0
+  },
+  "Bundles": [
+   {
+    "ID": "60c11630-a12b-445b-8896-88591b8ddc00",
+    "DataAssetID": "a4102640-42ce-c5e8-562a-06937ec4d844",
+    "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+    "Items": [
+     {
+      "Item": {
+       "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+       "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+       "Amount": 1
+      },
+      "BasePrice": 2550,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 1,
+      "DiscountedPrice": 0,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+       "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+       "Amount": 1
+      },
+      "BasePrice": 1275,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0,
+      "DiscountedPrice": 1275,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+       "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+       "Amount": 1
+      },
+      "BasePrice": 1275,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0,
+      "DiscountedPrice": 1275,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+       "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+       "Amount": 1
+      },
+      "BasePrice": 1275,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0,
+      "DiscountedPrice": 1275,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+       "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+       "Amount": 1
+      },
+      "BasePrice": 1275,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0,
+      "DiscountedPrice": 1275,
+      "IsPromoItem": false
+     }
+    ],
+    "ItemOffers": [
+     {
+      "BundleItemOfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+      "Offer": {
+       "OfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 2550
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 1,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 0
+      }
+     },
+     {
+      "BundleItemOfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+      "Offer": {
+       "OfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      }
+     },
+     {
+      "BundleItemOfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+      "Offer": {
+       "OfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      }
+     },
+     {
+      "BundleItemOfferID": "04d159f7-448a-c33a-9114-459a95711644",
+      "Offer": {
+       "OfferID": "04d159f7-448a-c33a-9114-459a95711644",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      }
+     },
+     {
+      "BundleItemOfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+      "Offer": {
+       "OfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+      }
+     }
+    ],
+    "TotalBaseCost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 7650
+    },
+    "TotalDiscountedCost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 5100
+    },
+    "TotalDiscountPercent": 0.334,
+    "DurationRemainingInSeconds": 747038,
+    "WholesaleOnly": false,
+    "IsGiftable": 0
+   },
+   {
+    "ID": "b266a48c-9001-4361-98cf-164afab7127a",
+    "DataAssetID": "afdba6be-446d-81c3-bf8d-20a6a1cc5af0",
+    "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+    "Items": [
+     {
+      "Item": {
+       "ItemTypeID": "3f296c07-64c3-494c-923b-fe692a4fa1bd",
+       "ItemID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+       "Amount": 1
+      },
+      "BasePrice": 575,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0.1,
+      "DiscountedPrice": 518,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
+       "ItemID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+       "Amount": 1
+      },
+      "BasePrice": 325,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0.13,
+      "DiscountedPrice": 283,
+      "IsPromoItem": false
+     },
+     {
+      "Item": {
+       "ItemTypeID": "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
+       "ItemID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+       "Amount": 2
+      },
+      "BasePrice": 675,
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "DiscountPercent": 0.15,
+      "DiscountedPrice": 574,
+      "IsPromoItem": false
+     }
+    ],
+    "ItemOffers": [
+     {
+      "BundleItemOfferID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+      "Offer": {
+       "OfferID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 575
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "3f296c07-64c3-494c-923b-fe692a4fa1bd",
+         "ItemID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0.1,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 518
+      }
+     },
+     {
+      "BundleItemOfferID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+      "Offer": {
+       "OfferID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 325
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
+         "ItemID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+         "Quantity": 1
+        }
+       ]
+      },
+      "DiscountPercent": 0.13,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 283
+      }
+     },
+     {
+      "BundleItemOfferID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+      "Offer": {
+       "OfferID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+       "IsDirectPurchase": true,
+       "StartDate": "0001-01-01T00:00:00Z",
+       "Cost": {
+        "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 675
+       },
+       "Rewards": [
+        {
+         "ItemTypeID": "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
+         "ItemID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+         "Quantity": 2
+        }
+       ]
+      },
+      "DiscountPercent": 0.15,
+      "DiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 574
+      }
+     }
+    ],
+    "TotalBaseCost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1575
+    },
+    "TotalDiscountedCost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1375
+    },
+    "TotalDiscountPercent": 0.127,
+    "DurationRemainingInSeconds": 142238,
+    "WholesaleOnly": true,
+    "IsGiftable": 0
+   }
+  ],
+  "FeaturedTileEntries": [
+   {
+    "Type": 0,
+    "Entry": {
+     "Bundle": {
+      "ID": "60c11630-a12b-445b-8896-88591b8ddc00",
+      "DataAssetID": "a4102640-42ce-c5e8-562a-06937ec4d844",
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "Items": [
+       {
+        "Item": {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+         "Amount": 1
+        },
+        "BasePrice": 2550,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 1,
+        "DiscountedPrice": 0,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+         "Amount": 1
+        },
+        "BasePrice": 1275,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0,
+        "DiscountedPrice": 1275,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+         "Amount": 1
+        },
+        "BasePrice": 1275,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0,
+        "DiscountedPrice": 1275,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+         "Amount": 1
+        },
+        "BasePrice": 1275,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0,
+        "DiscountedPrice": 1275,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+         "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+         "Amount": 1
+        },
+        "BasePrice": 1275,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0,
+        "DiscountedPrice": 1275,
+        "IsPromoItem": false
+       }
+      ],
+      "ItemOffers": [
+       {
+        "BundleItemOfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+        "Offer": {
+         "OfferID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 2550
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+           "ItemID": "25e8ce76-4535-bdd1-26f5-6ab4471654e3",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 1,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 0
+        }
+       },
+       {
+        "BundleItemOfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+        "Offer": {
+         "OfferID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+           "ItemID": "9f9cbfcc-422a-0290-f472-aea12681bd34",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+        }
+       },
+       {
+        "BundleItemOfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+        "Offer": {
+         "OfferID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+           "ItemID": "7fb704a8-493d-600c-2298-de83d6ad2372",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+        }
+       },
+       {
+        "BundleItemOfferID": "04d159f7-448a-c33a-9114-459a95711644",
+        "Offer": {
+         "OfferID": "04d159f7-448a-c33a-9114-459a95711644",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+           "ItemID": "04d159f7-448a-c33a-9114-459a95711644",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+        }
+       },
+       {
+        "BundleItemOfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+        "Offer": {
+         "OfferID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+           "ItemID": "e695d6f8-4832-3385-d1fd-b48f87624a59",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+        }
+       }
+      ],
+      "TotalBaseCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 7650
+      },
+      "TotalDiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 5100
+      },
+      "TotalDiscountPercent": 0.334,
+      "DurationRemainingInSeconds": 747038,
+      "WholesaleOnly": false,
+      "IsGiftable": 0
+     }
+    }
+   },
+   {
+    "Type": 0,
+    "Entry": {
+     "Bundle": {
+      "ID": "b266a48c-9001-4361-98cf-164afab7127a",
+      "DataAssetID": "afdba6be-446d-81c3-bf8d-20a6a1cc5af0",
+      "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+      "Items": [
+       {
+        "Item": {
+         "ItemTypeID": "3f296c07-64c3-494c-923b-fe692a4fa1bd",
+         "ItemID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+         "Amount": 1
+        },
+        "BasePrice": 575,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0.1,
+        "DiscountedPrice": 518,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
+         "ItemID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+         "Amount": 1
+        },
+        "BasePrice": 325,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0.13,
+        "DiscountedPrice": 283,
+        "IsPromoItem": false
+       },
+       {
+        "Item": {
+         "ItemTypeID": "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
+         "ItemID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+         "Amount": 2
+        },
+        "BasePrice": 675,
+        "CurrencyID": "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741",
+        "DiscountPercent": 0.15,
+        "DiscountedPrice": 574,
+        "IsPromoItem": false
+       }
+      ],
+      "ItemOffers": [
+       {
+        "BundleItemOfferID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+        "Offer": {
+         "OfferID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 575
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "3f296c07-64c3-494c-923b-fe692a4fa1bd",
+           "ItemID": "f35491d4-40a6-9988-1d9e-c097b445428a",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0.1,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 518
+        }
+       },
+       {
+        "BundleItemOfferID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+        "Offer": {
+         "OfferID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 325
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
+           "ItemID": "f11aebd4-46f9-25ae-4715-25b76062d7e7",
+           "Quantity": 1
+          }
+         ]
+        },
+        "DiscountPercent": 0.13,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 283
+        }
+       },
+       {
+        "BundleItemOfferID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+        "Offer": {
+         "OfferID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+         "IsDirectPurchase": true,
+         "StartDate": "0001-01-01T00:00:00Z",
+         "Cost": {
+          "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 675
+         },
+         "Rewards": [
+          {
+           "ItemTypeID": "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
+           "ItemID": "07139eca-4bc6-7e06-e0ce-3a8d12530ffe",
+           "Quantity": 2
+          }
+         ]
+        },
+        "DiscountPercent": 0.15,
+        "DiscountedCost": {
+         "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 574
+        }
+       }
+      ],
+      "TotalBaseCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1575
+      },
+      "TotalDiscountedCost": {
+       "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1375
+      },
+      "TotalDiscountPercent": 0.127,
+      "DurationRemainingInSeconds": 142238,
+      "WholesaleOnly": true,
+      "IsGiftable": 0
+     }
+    }
+   }
+  ],
+  "BundleRemainingDurationInSeconds": 142238
+ },
+ "SkinsPanelLayout": {
+  "SingleItemOffers": [
+   "578e9077-4f88-260c-e54c-b988425c60e4",
+   "b8bc5d1b-44aa-aa83-0246-b1a6bb496177",
+   "a7cf8684-41a0-3dd4-e30c-6f9b4b34e635",
+   "9fbe39c6-42d7-b1db-9048-f0951ce2ff94"
+  ],
+  "SingleItemStoreOffers": [
+   {
+    "OfferID": "578e9077-4f88-260c-e54c-b988425c60e4",
+    "IsDirectPurchase": true,
+    "StartDate": "2026-11-22T08:29:21.300567467Z",
+    "Cost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+    },
+    "Rewards": [
+     {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "578e9077-4f88-260c-e54c-b988425c60e4",
+      "Quantity": 1
+     }
+    ]
+   },
+   {
+    "OfferID": "b8bc5d1b-44aa-aa83-0246-b1a6bb496177",
+    "IsDirectPurchase": true,
+    "StartDate": "2026-11-22T08:29:21.300509913Z",
+    "Cost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 875
+    },
+    "Rewards": [
+     {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "b8bc5d1b-44aa-aa83-0246-b1a6bb496177",
+      "Quantity": 1
+     }
+    ]
+   },
+   {
+    "OfferID": "a7cf8684-41a0-3dd4-e30c-6f9b4b34e635",
+    "IsDirectPurchase": true,
+    "StartDate": "2026-11-22T08:29:21.300544087Z",
+    "Cost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 2475
+    },
+    "Rewards": [
+     {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "a7cf8684-41a0-3dd4-e30c-6f9b4b34e635",
+      "Quantity": 1
+     }
+    ]
+   },
+   {
+    "OfferID": "9fbe39c6-42d7-b1db-9048-f0951ce2ff94",
+    "IsDirectPurchase": true,
+    "StartDate": "2026-11-22T08:29:21.300509208Z",
+    "Cost": {
+     "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741": 1275
+    },
+    "Rewards": [
+     {
+      "ItemTypeID": "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+      "ItemID": "9fbe39c6-42d7-b1db-9048-f0951ce2ff94",
+      "Quantity": 1
+     }
+    ]
+   }
+  ],
+  "SingleItemOffersRemainingDurationInSeconds": 55838
+ }
+}

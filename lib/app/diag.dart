@@ -6,11 +6,14 @@ import '../platform.dart';
 /// builds aren't debuggable, so the screen is the only way to read them.
 const diagEnabled = bool.fromEnvironment('DIAG');
 
-/// Milliseconds from process start to the first frame that contains catalog rows.
-final firstRowsMs = ValueNotifier<int?>(null);
+/// Probe name -> milliseconds from process start to the first frame that showed it.
+final probes = ValueNotifier<Map<String, int>>(const {});
 
-/// Call when catalog rows are first built; records the time once, after that frame is drawn.
-void recordFirstRows() {
-  if (!diagEnabled || firstRowsMs.value != null) return;
-  WidgetsBinding.instance.addPostFrameCallback((_) async => firstRowsMs.value ??= await msSinceProcessStart());
+/// Call when content is first built; records the time once, after that frame is drawn.
+void recordProbe(String name) {
+  if (!diagEnabled || probes.value.containsKey(name)) return;
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    final ms = await msSinceProcessStart();
+    if (!probes.value.containsKey(name)) probes.value = {...probes.value, name: ms};
+  });
 }

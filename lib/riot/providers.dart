@@ -1,9 +1,13 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../catalog/providers.dart';
+import '../common/json_cache.dart';
+import '../common/providers.dart';
 import 'client.dart';
 import 'wallet.dart';
 
@@ -33,8 +37,38 @@ Future<String> _liveClientVersion(Dio dio) async {
   return (r.data!['data'] as Map<String, dynamic>)['riotClientVersion'] as String;
 }
 
-/// The signed-in player's balances; null when signed out. P5 adds the 15-minute cache and pull-to-refresh.
-final walletProvider = FutureProvider<Wallet?>((ref) async {
-  if (ref.watch(authProvider) is! SignedIn) return null;
-  return fetchWallet(ref.watch(riotClientProvider));
-});
+final walletProvider = AsyncNotifierProvider<WalletController, Wallet?>(WalletController.new);
+
+/// The signed-in player's balances, cached on disk for 15 minutes (PRD). Null when signed out.
+class WalletController extends AsyncNotifier<Wallet?> {
+  static const maxAge = Duration(minutes: 15);
+
+  JsonCache get _cache => JsonCache(File('${ref.read(filesDirProvider)}/wallet.json'));
+
+  @override
+  Future<Wallet?> build() async {
+    final session = ref.watch(authProvider);
+    if (session is! SignedIn) return null;
+    final cached = await _cache.read();
+    if (cached != null &&
+        cached.owner == session.account.puuid.value &&
+        ref.read(clockProvider)().isBefore(cached.expiresAt)) {
+      return parseWallet(cached.data);
+    }
+    return _fetch(session.account);
+  }
+
+  /// Bypasses the 15-minute cache (called by the shop's pull-to-refresh, which has its own cooldown).
+  Future<void> refresh() async {
+    final session = ref.read(authProvider);
+    if (session is! SignedIn) return;
+    state = await AsyncValue.guard(() => _fetch(session.account));
+  }
+
+  Future<Wallet> _fetch(Account account) async {
+    final raw = await ref.read(riotClientProvider).get('/store/v1/wallet/{puuid}');
+    final now = ref.read(clockProvider)();
+    await _cache.write(CacheEntry(owner: account.puuid.value, fetchedAt: now, expiresAt: now.add(maxAge), data: raw));
+    return parseWallet(raw);
+  }
+}

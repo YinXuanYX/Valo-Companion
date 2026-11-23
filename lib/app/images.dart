@@ -19,6 +19,10 @@ class SkinImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // `width: double.infinity` means "fill the row": measure it, since the decode size must be finite.
+    if (!width.isFinite) {
+      return LayoutBuilder(builder: (_, c) => SkinImage(this.url, width: c.maxWidth, height: height));
+    }
     final url = this.url;
     final fallback = SizedBox(width: width, height: height, child: const Icon(Icons.image_not_supported_outlined));
     if (url == null) return fallback;

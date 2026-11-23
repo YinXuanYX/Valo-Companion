@@ -5,6 +5,7 @@ import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import 'diag.dart';
 import 'images.dart';
+import 'skin_inspector.dart';
 
 /// P2: a plain, offline-capable list of every skin. Search, filters and art arrive in P9.
 class CatalogTab extends ConsumerWidget {
@@ -48,7 +49,7 @@ class _SkinListState extends State<_SkinList> {
   void initState() {
     super.initState();
     _skins = _sorted(widget.catalog);
-    recordFirstRows();
+    recordProbe('cat');
   }
 
   @override
@@ -74,6 +75,7 @@ class _SkinListState extends State<_SkinList> {
         final tier = s.tier;
         return ListTile(
           dense: true,
+          onTap: () => showSkinInspector(context, s, widget.catalog),
           leading: SkinImage(s.icon, width: 96, height: 48),
           title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(weapons[s.weapon]?.name ?? ''),

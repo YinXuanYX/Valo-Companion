@@ -7,6 +7,7 @@ import '../riot/providers.dart';
 import 'catalog_tab.dart';
 import 'diag.dart';
 import 'login_screen.dart';
+import 'shop_tab.dart';
 
 /// The four top-level tabs. Order here is the order in the bottom bar.
 enum AppTab {
@@ -38,7 +39,12 @@ class _ShellState extends State<Shell> {
       body: IndexedStack(
         index: _tab.index,
         children: [
-          for (final t in AppTab.values) t == AppTab.catalog ? const CatalogTab() : _Placeholder(t),
+          for (final t in AppTab.values)
+            switch (t) {
+              AppTab.shop => const ShopTab(),
+              AppTab.catalog => const CatalogTab(),
+              _ => _Placeholder(t),
+            },
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -72,7 +78,12 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
           ),
         SignedIn(:final account) => TextButton(
             onPressed: () => _showAccountSheet(context, ref, account),
-            child: Text(account.riotId, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              account.riotId,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
           ),
         Expired() => TextButton.icon(
             onPressed: () => signIn(context, ref),
@@ -82,7 +93,13 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
       },
       actions: [
         if (diagEnabled)
-          ValueListenableBuilder(valueListenable: firstRowsMs, builder: (_, ms, _) => Text('${ms ?? '…'} ms  ')),
+          ValueListenableBuilder(
+            valueListenable: probes,
+            builder: (_, p, _) => Text(
+              '${[for (final e in p.entries) '${e.key} ${e.value}'].join(' · ')}  ',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.only(right: 16),
           child: Center(

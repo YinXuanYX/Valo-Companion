@@ -53,6 +53,22 @@ void main() {
     expect((await storeWith(FakeHttp({})).load())!.manifestId, 'M2');
   });
 
+  test('same patch but a week-old cache: downloads again; a day-old cache does not', () async {
+    var now = DateTime(2026, 11, 1);
+    CatalogStore at(FakeHttp http) => CatalogStore(dir, http.dio(), clock: () => now);
+    await at(FakeHttp(valapiRoutes())).sync();
+
+    now = now.add(const Duration(days: 1));
+    final dayLater = FakeHttp(valapiRoutes());
+    expect(await at(dayLater).sync(), isNull);
+    expect(dayLater.requests, ['/v1/version']);
+
+    now = now.add(const Duration(days: 7));
+    final weekLater = FakeHttp(valapiRoutes());
+    expect(await at(weekLater).sync(), isNotNull);
+    expect(weekLater.requests, contains('/v1/weapons'));
+  });
+
   test('a corrupt cache file loads as null instead of crashing', () async {
     await storeWith(FakeHttp(valapiRoutes())).sync();
     await File('${dir.path}/weapons.json').writeAsString('{not json');
