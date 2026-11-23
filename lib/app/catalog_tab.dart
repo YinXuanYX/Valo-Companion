@@ -149,7 +149,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         ]),
         const SizedBox(height: 4),
         Row(children: [
-          Text('$count skins', style: t.titleSmall),
+          Text('$count ${count == 1 ? 'skin' : 'skins'}', style: t.titleSmall),
           const Spacer(),
           if (canFilterOwned)
             SegmentedButton<OwnedFilter>(
