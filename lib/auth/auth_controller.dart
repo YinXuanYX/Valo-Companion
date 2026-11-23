@@ -5,6 +5,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../common/diag_log.dart';
+import '../common/account_cache.dart';
+import '../common/providers.dart';
 import 'model.dart';
 import 'riot_auth.dart';
 
@@ -104,12 +106,15 @@ class AuthController extends Notifier<Session> {
     return tokens();
   }
 
-  /// Wipes the saved account, in-memory tokens and every WebView cookie (Riot's and any Google sign-in's).
+  /// Wipes the saved account, every per-account cache file (shop, wallet, loadout, owned), in-memory tokens and
+  /// every WebView cookie (Riot's and any Google sign-in's).
   Future<void> signOut() async {
     _tokens = null;
     await ref.read(clearCookiesProvider)();
-    final f = ref.read(accountFileProvider);
-    if (await f.exists()) await f.delete();
+    final files = ref.read(filesDirProvider);
+    for (final f in [ref.read(accountFileProvider), for (final c in AccountCache.values) File('$files/${c.file}')]) {
+      if (await f.exists()) await f.delete();
+    }
     state = const SignedOut();
   }
 

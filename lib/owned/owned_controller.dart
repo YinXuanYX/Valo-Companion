@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/account_cache.dart';
 import '../riot/cached_resource.dart';
 import '../riot/client.dart';
 import 'model.dart';
@@ -11,7 +12,7 @@ class OwnedController extends CachedResource<Owned> {
   static const maxAge = Duration(hours: 1);
 
   @override
-  String get cacheName => 'owned.json';
+  String get cacheName => AccountCache.owned.file;
 
   @override
   Future<Object?> fetchRaw(RiotClient client) async {

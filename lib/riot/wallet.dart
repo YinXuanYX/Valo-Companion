@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/account_cache.dart';
 import 'cached_resource.dart';
 import 'client.dart';
 
@@ -28,7 +29,7 @@ class WalletController extends CachedResource<Wallet> {
   static const maxAge = Duration(minutes: 15);
 
   @override
-  String get cacheName => 'wallet.json';
+  String get cacheName => AccountCache.wallet.file;
 
   @override
   Future<Object?> fetchRaw(RiotClient client) => client.get('/store/v1/wallet/{puuid}');

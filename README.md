@@ -1,3 +1,45 @@
-# valo_companion
+# Valo Companion
 
-A new Flutter project.
+A personal, read-only VALORANT companion for Android: daily shop with reset countdown, featured bundles and
+Night Market, equipped loadout, owned skins, and the full skin catalog with search, rarity filters and preview
+videos. Everything runs on the phone; there is no server.
+
+## How it talks to Riot
+
+- Sign-in uses Riot's own login page in a WebView (password, MFA, Google). The app never sees a password.
+- Session cookies stay in the WebView's cookie store. Only the account identity (PUUID, region, Riot ID) is
+  saved; tokens live in memory and are refreshed through a hidden WebView.
+- All Riot requests are reads. Failed requests are never retried in a loop (see `RiotClient`, `noRetry`).
+- Skin names, art and videos come from the community API valorant-api.com, cached on the phone.
+
+## Build
+
+Requirements: Flutter 3.50 (stable), Android SDK with NDK 28.2, JDK 17 or 21.
+
+```sh
+flutter pub get
+bash tool/check.sh                      # analyze + all tests, non-zero exit on failure
+flutter build apk --release --split-per-abi --target-platform android-arm64
+adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+```
+
+Release signing reads `android/key.properties` (git-ignored), which points at a keystore outside the repo
+(for example `~/.valo-keys/valo-release.jks`). **Back up both.** Without them the app can only be updated by
+uninstalling it, which deletes its data. With no `key.properties`, release builds fall back to the debug key.
+
+## Diagnostics
+
+`flutter build apk --release --dart-define=DIAG=true` adds on-screen probes (startup timings in the top bar,
+reauth/request/scroll-frame logs in the settings sheet) and saves each Riot response to
+`/sdcard/Android/data/dev.personal.valo_companion/files/diag/` for `adb pull`. Logcat is not used because the
+test phone's ROM blocks it.
+
+## Fixtures
+
+Test fixtures are trimmed from real payloads and rebuilt with the scripts in `tool/`:
+
+- `dart run tool/trim_catalog_fixtures.dart <dir with *.raw.json>` → `test/fixtures/valapi/`
+- `dart run tool/trim_storefront_fixture.dart <storefront.json>` → `test/fixtures/riot/storefront.json`
+
+Loadout, owned-items and Night Market tests use synthetic payloads in the real shapes, so no personal inventory
+is committed.

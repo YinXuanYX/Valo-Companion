@@ -81,6 +81,11 @@ class CatalogStore {
     }
   }
 
+  /// Deletes the cached catalog ("Clear asset cache"); the next load re-downloads it.
+  Future<void> clear() async {
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
   static Future<void> _writeAtomically(File f, String contents) async {
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(contents, flush: true);

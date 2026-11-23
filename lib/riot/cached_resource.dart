@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
+import '../common/account_cache.dart' show AccountCache;
 import '../common/json_cache.dart';
 import '../common/providers.dart';
 import 'client.dart';
@@ -18,7 +19,7 @@ import 'providers.dart';
 abstract class CachedResource<T> extends AsyncNotifier<T?> {
   static const cooldown = Duration(seconds: 30);
 
-  /// File name under the app's files dir.
+  /// File name under the app's files dir; must be an [AccountCache] entry so sign-out deletes it.
   String get cacheName;
 
   /// The Riot request(s). Return JSON-encodable data; it is cached as-is.

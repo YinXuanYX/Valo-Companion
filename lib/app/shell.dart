@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
-import '../common/diag_log.dart';
 import '../riot/wallet.dart';
 import 'catalog_tab.dart';
 import 'diag.dart';
 import 'loadout_tab.dart';
 import 'login_screen.dart';
 import 'owned_tab.dart';
+import 'settings_sheet.dart';
 import 'shop_tab.dart';
 
 /// The four top-level tabs. Order here is the order in the bottom bar.
@@ -81,7 +81,7 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
             label: const Text('Sign in'),
           ),
         SignedIn(:final account) => TextButton(
-            onPressed: () => _showAccountSheet(context, ref, account),
+            onPressed: () => showSettingsSheet(context, ref),
             child: Text(
               account.riotId,
               maxLines: 1,
@@ -104,62 +104,18 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
               style: Theme.of(context).textTheme.labelSmall,
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.only(right: 16),
-          child: Center(
-            child: Text(switch (ref.watch(walletProvider)) {
-              AsyncData(value: final w?) => '${w.vp} VP · ${w.rp} RP',
-              _ => '— VP',
-            }),
-          ),
+        Center(
+          child: Text(switch (ref.watch(walletProvider)) {
+            AsyncData(value: final w?) => '${w.vp} VP · ${w.rp} RP',
+            _ => '— VP',
+          }),
+        ),
+        IconButton(
+          tooltip: 'Settings',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => showSettingsSheet(context, ref),
         ),
       ],
     );
   }
-}
-
-void _showAccountSheet(BuildContext context, WidgetRef ref, Account account) {
-  showModalBottomSheet<void>(
-    context: context,
-    builder: (sheet) => SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(title: Text(account.riotId), subtitle: Text('Region: ${account.shard.name.toUpperCase()}')),
-        if (diagEnabled)
-          ListTile(
-            leading: const Icon(Icons.refresh),
-            title: const Text('Test token refresh'),
-            onTap: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              Navigator.pop(sheet);
-              final sw = Stopwatch()..start();
-              try {
-                await ref.read(authProvider.notifier).forceRefresh();
-                messenger.showSnackBar(SnackBar(content: Text('Token refreshed in ${sw.elapsedMilliseconds} ms')));
-              } on Object catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Refresh failed: ${e.runtimeType}')));
-              }
-            },
-          ),
-        if (diagEnabled)
-          ValueListenableBuilder(
-            valueListenable: diagLog,
-            builder: (_, lines, _) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                lines.reversed.take(14).join('\n'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-              ),
-            ),
-          ),
-        ListTile(
-          leading: const Icon(Icons.logout),
-          title: const Text('Sign out'),
-          onTap: () {
-            Navigator.pop(sheet);
-            ref.read(authProvider.notifier).signOut();
-          },
-        ),
-      ]),
-    ),
-  );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/account_cache.dart';
 import '../riot/cached_resource.dart';
 import '../riot/client.dart';
 import 'model.dart';
@@ -12,7 +13,7 @@ final shopProvider = AsyncNotifierProvider<ShopController, Shop?>(ShopController
 /// The daily shop, cached until Riot's own reset countdown ends.
 class ShopController extends CachedResource<Shop> {
   @override
-  String get cacheName => 'storefront.json';
+  String get cacheName => AccountCache.storefront.file;
 
   @override
   Future<Object?> fetchRaw(RiotClient client) async {

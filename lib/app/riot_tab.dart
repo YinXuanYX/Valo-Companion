@@ -14,6 +14,8 @@ String describeError(Object e) => switch (e) {
       RiotNetworkError() || ReauthUnavailable() => "Couldn't reach Riot. Check your connection.",
       SessionExpired() || RiotUnauthorized() => 'Your Riot session expired. Sign in again.',
       RiotForbidden() => 'Riot refused the request.',
+      // A parse failure means Riot changed a response shape (as with storefront v2 and loadout v2).
+      TypeError() || FormatException() => 'Riot changed its data format. The app needs an update.',
       _ => "Couldn't load this from Riot.",
     };
 

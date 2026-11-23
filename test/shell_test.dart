@@ -61,6 +61,16 @@ void main() {
     }
   });
 
+  testWidgets('the gear opens settings: account status, clear cache, no sign-out when signed out', (tester) async {
+    await tester.pumpWidget(app());
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump(const Duration(milliseconds: 600)); // not pumpAndSettle: the catalog spinner never settles
+    expect(find.text('Not signed in'), findsOneWidget);
+    expect(find.text('Clear image & catalog cache'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+    expect(find.text('Refresh store'), findsNothing);
+  });
+
   testWidgets('top bar offers sign-in when signed out and shows the Riot ID when signed in', (tester) async {
     await tester.pumpWidget(app());
     expect(find.widgetWithText(AppBar, 'Sign in'), findsOneWidget);

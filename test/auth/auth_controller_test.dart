@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
+import 'package:valo_companion/common/account_cache.dart';
+import 'package:valo_companion/common/providers.dart';
 
 import '../support/fake_http.dart';
 
@@ -40,6 +42,7 @@ void main() {
 
   ProviderContainer container() {
     final c = ProviderContainer(overrides: [
+      filesDirProvider.overrideWithValue(dir.path),
       dioProvider.overrideWithValue(http.dio()),
       accountFileProvider.overrideWithValue(accountFile),
       reauthProvider.overrideWithValue(() async {
@@ -125,9 +128,11 @@ void main() {
     expect(reauthCalls, 2);
   });
 
-  test('sign out clears the saved account and the WebView cookies', () async {
+  test('sign out clears the saved account, every cached Riot response and the WebView cookies', () async {
     final c = await signedIn();
+    final caches = [for (final cache in AccountCache.values) File('${dir.path}/${cache.file}')..writeAsStringSync('{}')];
     await c.read(authProvider.notifier).signOut();
+    expect(caches.where((f) => f.existsSync()), isEmpty);
     expect(c.read(authProvider), isA<SignedOut>());
     expect(accountFile.existsSync(), isFalse);
     expect(cookieClears, 1);
