@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
@@ -25,7 +24,7 @@ void main() {
 
   Widget app() {
     final http = FakeHttp({});
-    return ProviderScope(
+    return appScope(
       overrides: [
         filesDirProvider.overrideWithValue(dir.path),
         dioProvider.overrideWithValue(http.dio()),
@@ -45,7 +44,7 @@ void main() {
     // Each tab is identified by text only it shows; Catalog shows a loading or error state here.
     const marks = {
       'Shop': 'Sign in to see your daily shop.',
-      'Loadout': 'Loadout tab',
+      'Loadout': 'Sign in to see your loadout.',
       'Owned': 'Owned tab',
     };
     void expectVisible(String label) {

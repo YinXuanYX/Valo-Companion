@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../common/diag_log.dart';
 import 'model.dart';
 import 'riot_auth.dart';
 
@@ -16,9 +17,12 @@ class HiddenReauth extends ChangeNotifier {
     final existing = _pending;
     if (existing != null) return existing.future;
     final done = _pending = Completer<ReauthOutcome>();
+    final sw = Stopwatch()..start();
+    diag('reauth: start');
 
     void finish(ReauthOutcome outcome) {
       if (done.isCompleted) return;
+      diag('reauth: ${outcome.runtimeType} after ${sw.elapsedMilliseconds} ms');
       done.complete(outcome);
       _pending = null;
       controller = null;
@@ -27,6 +31,7 @@ class HiddenReauth extends ChangeNotifier {
 
     void check(String? url) {
       if (url == null) return;
+      diag('reauth: nav ${safeUrl(url)} @${sw.elapsedMilliseconds}');
       final tokens = parseRedirect(url);
       if (tokens != null) return finish(Reauthed(tokens));
       if (isLoginPage(url)) finish(const LoginRequired());

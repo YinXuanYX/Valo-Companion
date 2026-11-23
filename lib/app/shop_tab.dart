@@ -3,17 +3,14 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../auth/auth_controller.dart';
-import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
-import '../riot/errors.dart';
-import '../riot/providers.dart';
+import '../riot/wallet.dart';
 import '../shop/model.dart';
 import '../shop/shop_controller.dart';
 import 'diag.dart';
 import 'images.dart';
-import 'login_screen.dart';
+import 'riot_tab.dart';
 import 'shop_sections.dart';
 import 'skin_inspector.dart';
 
@@ -22,58 +19,21 @@ class ShopTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return switch (ref.watch(authProvider)) {
-      SignedOut() => _Prompt('Sign in to see your daily shop.', action: ('Sign in', () => signIn(context, ref))),
-      Expired() => _Prompt('Your Riot session expired.', action: ('Sign in again', () => signIn(context, ref))),
-      SignedIn() => const _ShopBody(),
-    };
-  }
-}
-
-class _ShopBody extends ConsumerWidget {
-  const _ShopBody();
-
-  Future<void> _refresh(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final wait = await ref.read(shopProvider.notifier).refresh();
-      if (wait != null) {
-        messenger.showSnackBar(SnackBar(content: Text('Just refreshed. Try again in ${wait.inSeconds + 1} s.')));
-        return;
-      }
-      await ref.read(walletProvider.notifier).refresh();
-    } on Object catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(describeError(e))));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(catalogProvider).value;
-    return RefreshIndicator(
-      onRefresh: () => _refresh(context, ref),
-      child: switch (ref.watch(shopProvider)) {
-        AsyncData(value: final shop?) => _ShopView(shop, catalog),
-        AsyncError(:final error) => ListView(children: [
-            const SizedBox(height: 160),
-            Center(child: Text(describeError(error), textAlign: TextAlign.center)),
-            const SizedBox(height: 8),
-            const Center(child: Text('Pull down to try again.')),
-          ]),
-        _ => const Center(child: CircularProgressIndicator()),
-      },
+    return SignInGate(
+      what: 'daily shop',
+      child: ResourceView(
+        value: ref.watch(shopProvider),
+        onRefresh: () => refreshResource(
+          context,
+          ref.read(shopProvider.notifier),
+          then: () => ref.read(walletProvider.notifier).refresh(),
+        ),
+        builder: (shop) => _ShopView(shop, catalog),
+      ),
     );
   }
 }
-
-/// A user-facing sentence for anything the shop's request chain can throw.
-String describeError(Object e) => switch (e) {
-      RiotRateLimited() => 'Riot is limiting requests right now. Try again in a few minutes.',
-      RiotNetworkError() || ReauthUnavailable() => "Couldn't reach Riot. Check your connection.",
-      SessionExpired() || RiotUnauthorized() => 'Your Riot session expired. Sign in again.',
-      RiotForbidden() => 'Riot refused the request.',
-      _ => "Couldn't load your shop.",
-    };
 
 class _ShopView extends ConsumerStatefulWidget {
   const _ShopView(this.shop, this.catalog);
@@ -231,22 +191,5 @@ class _CountdownState extends State<_Countdown> {
       Text('${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}',
           style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()])),
     ]);
-  }
-}
-
-class _Prompt extends StatelessWidget {
-  const _Prompt(this.message, {required this.action});
-  final String message;
-  final (String, VoidCallback) action;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(message),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: action.$2, child: Text(action.$1)),
-      ]),
-    );
   }
 }

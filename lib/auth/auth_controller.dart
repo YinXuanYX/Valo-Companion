@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../common/diag_log.dart';
 import 'model.dart';
 import 'riot_auth.dart';
 
@@ -80,6 +81,7 @@ class AuthController extends Notifier<Session> {
     late ReauthOutcome outcome;
     for (var attempt = 1; attempt <= 2; attempt++) {
       outcome = await ref.read(reauthProvider)();
+      diag('tokens: attempt $attempt -> ${outcome.runtimeType}');
       if (outcome is! ReauthFailed) break;
       if (attempt == 1) await Future<void>.delayed(retryDelay);
     }

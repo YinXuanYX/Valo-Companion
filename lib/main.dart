@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -18,7 +19,7 @@ Future<void> main() async {
   final files = await filesDir();
   final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
   final reauth = HiddenReauth();
-  runApp(ProviderScope(
+  runApp(appScope(
     overrides: [
       filesDirProvider.overrideWithValue(files),
       dioProvider.overrideWithValue(dio),
@@ -30,6 +31,10 @@ Future<void> main() async {
     child: ValoApp(reauth: reauth),
   ));
 }
+
+/// The app's one ProviderScope, shared with widget tests so its settings are tested too.
+ProviderScope appScope({required List<Override> overrides, required Widget child}) =>
+    ProviderScope(retry: noRetry, overrides: overrides, child: child);
 
 class ValoApp extends StatelessWidget {
   const ValoApp({super.key, this.reauth});

@@ -13,6 +13,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform").setMethodCallHandler { call, result ->
             when (call.method) {
                 "filesDir" -> result.success(filesDir.absolutePath)
+                // Readable over USB with plain `adb pull` (DIAG builds save Riot payloads here).
+                "externalFilesDir" -> result.success(getExternalFilesDir(null)?.absolutePath)
                 "msSinceProcessStart" -> result.success(SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
                 else -> result.notImplemented()
             }

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
 import '../auth/model.dart';
+import '../common/diag_log.dart';
 import 'errors.dart';
 
 /// `{"platformType":"PC","platformOS":"Windows",...}` base64, byte-for-byte the community constant
@@ -24,7 +26,11 @@ class RiotClient {
     required this._tokens,
     required this._account,
     required this._clientVersion,
+    this.onResponse,
   });
+
+  /// DIAG builds save each 2xx body here (see riotClientProvider) so parsers can be checked against real data.
+  final Future<void> Function(String path, String body)? onResponse;
 
   final Dio _dio;
   final Future<AuthTokens> Function({required bool force}) _tokens;
@@ -44,9 +50,13 @@ class RiotClient {
     final url = 'https://pd.${account.shard.name}.a.pvp.net${path.replaceAll('{puuid}', account.puuid.value)}';
     var refreshedToken = false, refreshedVersion = false;
 
+    final sw = Stopwatch()..start();
+    final shortPath = path.replaceAll('{puuid}', 'me');
     while (true) {
       final tokens = await _tokens(force: refreshedToken);
+      diag('pd $shortPath: tokens @${sw.elapsedMilliseconds}');
       final version = await _clientVersion(refresh: refreshedVersion);
+      diag('pd $shortPath: version @${sw.elapsedMilliseconds}');
       final Response<String> r;
       try {
         r = await _dio.request<String>(
@@ -68,12 +78,17 @@ class RiotClient {
           ),
         );
       } on DioException catch (e) {
+        diag('pd $shortPath: ${e.type.name} @${sw.elapsedMilliseconds}');
         throw RiotNetworkError(e.type.name);
       }
 
       final status = r.statusCode ?? 0;
       final text = r.data ?? '';
-      if (status >= 200 && status < 300) return text.isEmpty ? null : jsonDecode(text);
+      diag('pd $shortPath: $status @${sw.elapsedMilliseconds}');
+      if (status >= 200 && status < 300) {
+        unawaited(onResponse?.call(path, text));
+        return text.isEmpty ? null : jsonDecode(text);
+      }
       switch (status) {
         case 401 when !refreshedToken:
           refreshedToken = true;

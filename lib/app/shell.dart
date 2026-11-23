@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
-import '../riot/providers.dart';
+import '../common/diag_log.dart';
+import '../riot/wallet.dart';
 import 'catalog_tab.dart';
 import 'diag.dart';
+import 'loadout_tab.dart';
 import 'login_screen.dart';
 import 'shop_tab.dart';
 
@@ -42,6 +44,7 @@ class _ShellState extends State<Shell> {
           for (final t in AppTab.values)
             switch (t) {
               AppTab.shop => const ShopTab(),
+              AppTab.loadout => const LoadoutTab(),
               AppTab.catalog => const CatalogTab(),
               _ => _Placeholder(t),
             },
@@ -135,6 +138,17 @@ void _showAccountSheet(BuildContext context, WidgetRef ref, Account account) {
                 messenger.showSnackBar(SnackBar(content: Text('Refresh failed: ${e.runtimeType}')));
               }
             },
+          ),
+        if (diagEnabled)
+          ValueListenableBuilder(
+            valueListenable: diagLog,
+            builder: (_, lines, _) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                lines.reversed.take(14).join('\n'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+              ),
+            ),
           ),
         ListTile(
           leading: const Icon(Icons.logout),

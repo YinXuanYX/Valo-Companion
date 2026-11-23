@@ -1,0 +1,87 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../auth/auth_controller.dart';
+import '../auth/model.dart';
+import '../riot/cached_resource.dart';
+import '../riot/errors.dart';
+import 'diag.dart';
+import 'login_screen.dart';
+
+/// A user-facing sentence for anything a Riot request chain can throw.
+String describeError(Object e) => switch (e) {
+      RiotRateLimited() => 'Riot is limiting requests right now. Try again in a few minutes.',
+      RiotNetworkError() || ReauthUnavailable() => "Couldn't reach Riot. Check your connection.",
+      SessionExpired() || RiotUnauthorized() => 'Your Riot session expired. Sign in again.',
+      RiotForbidden() => 'Riot refused the request.',
+      _ => "Couldn't load this from Riot.",
+    };
+
+/// Shows a sign-in prompt unless signed in. [what] completes "Sign in to see your ...".
+class SignInGate extends ConsumerWidget {
+  const SignInGate({super.key, required this.what, required this.child});
+  final String what;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (message, button) = switch (ref.watch(authProvider)) {
+      SignedOut() => ('Sign in to see your $what.', 'Sign in'),
+      Expired() => ('Your Riot session expired.', 'Sign in again'),
+      SignedIn() => (null, null),
+    };
+    if (message == null) return child;
+    return Center(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(message),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => signIn(context, ref), child: Text(button!)),
+      ]),
+    );
+  }
+}
+
+/// Pull-to-refresh for a [CachedResource]: respects its cooldown and keeps the current data on failure.
+Future<void> refreshResource(BuildContext context, CachedResource<Object> resource, {Future<void> Function()? then}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final wait = await resource.refresh();
+    if (wait != null) {
+      messenger.showSnackBar(SnackBar(content: Text('Just refreshed. Try again in ${wait.inSeconds + 1} s.')));
+      return;
+    }
+    await then?.call();
+  } on Object catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(describeError(e))));
+  }
+}
+
+/// The loading / error / data switch every Riot-backed tab shares, inside a pull-to-refresh.
+class ResourceView<T> extends StatelessWidget {
+  const ResourceView({super.key, required this.value, required this.onRefresh, required this.builder});
+  final AsyncValue<T?> value;
+  final Future<void> Function() onRefresh;
+  final Widget Function(T data) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: switch (value) {
+        AsyncData(value: final data?) => builder(data),
+        AsyncError(:final error) => ListView(children: [
+            const SizedBox(height: 160),
+            Center(child: Text(describeError(error), textAlign: TextAlign.center)),
+            if (diagEnabled)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text('$error'.split('\n').take(3).join('\n'), style: Theme.of(context).textTheme.bodySmall),
+              ),
+            const SizedBox(height: 8),
+            const Center(child: Text('Pull down to try again.')),
+          ]),
+        _ => const Center(child: CircularProgressIndicator()),
+      },
+    );
+  }
+}

@@ -1,3 +1,6 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'cached_resource.dart';
 import 'client.dart';
 
 const vpCurrency = '85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741';
@@ -17,3 +20,22 @@ Wallet parseWallet(Object? json) {
 }
 
 Future<Wallet> fetchWallet(RiotClient client) async => parseWallet(await client.get('/store/v1/wallet/{puuid}'));
+
+final walletProvider = AsyncNotifierProvider<WalletController, Wallet?>(WalletController.new);
+
+/// The signed-in player's balances, cached for 15 minutes (PRD).
+class WalletController extends CachedResource<Wallet> {
+  static const maxAge = Duration(minutes: 15);
+
+  @override
+  String get cacheName => 'wallet.json';
+
+  @override
+  Future<Object?> fetchRaw(RiotClient client) => client.get('/store/v1/wallet/{puuid}');
+
+  @override
+  Wallet parse(Object? raw, DateTime fetchedAt) => parseWallet(raw);
+
+  @override
+  DateTime expiresAt(Wallet value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+}
