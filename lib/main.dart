@@ -1,9 +1,23 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/shell.dart';
+import 'catalog/providers.dart';
+import 'catalog/store.dart';
+import 'platform.dart';
 
-void main() => runApp(const ProviderScope(child: ValoApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
+  final store = CatalogStore(Directory('${await filesDir()}/catalog'), dio);
+  runApp(ProviderScope(
+    overrides: [catalogStoreProvider.overrideWithValue(store)],
+    child: const ValoApp(),
+  ));
+}
 
 class ValoApp extends StatelessWidget {
   const ValoApp({super.key});

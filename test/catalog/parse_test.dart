@@ -1,0 +1,76 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:valo_companion/catalog/model.dart';
+import 'package:valo_companion/catalog/parse.dart';
+
+Map<String, List<dynamic>> fixtureData() => {
+      for (final name in catalogEndpoints.keys)
+        name: (jsonDecode(File('test/fixtures/valapi/$name.json').readAsStringSync()) as Map)['data'] as List<dynamic>,
+    };
+
+Catalog parse(Map<String, List<dynamic>> data) => parseCatalog(manifestId: 'M1', clientVersion: 'v', data: data);
+
+Skin named(Catalog c, String name) => c.skins.values.singleWhere((s) => s.name == name);
+
+void main() {
+  final catalog = parse(fixtureData());
+
+  test('a real daily-shop OfferID (level 1) resolves to its skin', () {
+    // Altitude Odin was in the P0 storefront with this OfferID.
+    final skin = catalog.skins[catalog.levelToSkin[const SkinLevelId('578e9077-4f88-260c-e54c-b988425c60e4')]]!;
+    expect(skin.name, 'Altitude Odin');
+    expect(catalog.weapons[skin.weapon]!.name, 'Odin');
+  });
+
+  test('every level and chroma maps back to the skin that owns it', () {
+    for (final s in catalog.skins.values) {
+      for (final l in s.levels) {
+        expect(catalog.levelToSkin[l.id], s.id);
+      }
+      for (final c in s.chromas) {
+        expect(catalog.chromaToSkin[c.id], s.id);
+      }
+    }
+  });
+
+  test('untiered skins are classed as Standard defaults or Random Favorite', () {
+    expect(named(catalog, 'Standard Vandal').kind, SkinKind.standard);
+    expect(catalog.skins.values.where((s) => s.kind == SkinKind.randomFavorite), hasLength(2));
+    expect(named(catalog, 'RGX 11z Pro Vandal').kind, SkinKind.normal);
+    expect(named(catalog, 'RGX 11z Pro Vandal').tier!.name, 'Exclusive');
+  });
+
+  test('tiers are ordered Select..Ultra with opaque colours', () {
+    expect(catalog.tiers.map((t) => t.name), ['Select', 'Deluxe', 'Premium', 'Exclusive', 'Ultra']);
+    expect(catalog.tiers.first.argb, 0xFF5A9FE2); // API value 5a9fe233: alpha 0x33 dropped
+    expect(catalog.tiers.every((t) => t.argb >>> 24 == 0xFF), isTrue);
+  });
+
+  test('melee gets its category even though its shopData is null', () {
+    final melee = named(catalog, 'RGX 11z Pro Blade');
+    expect(catalog.weapons[melee.weapon]!.category, WeaponCategory.melee);
+  });
+
+  test('a skin with no displayIcon still gets an icon', () {
+    expect(named(catalog, 'Aristocrat Vandal').icon, isNotNull);
+  });
+
+  test('bundle accessories resolve: buddy by level id, card and spray by id', () {
+    expect(catalog.buddies['07139eca-4bc6-7e06-e0ce-3a8d12530ffe']?.name, isNotEmpty);
+    expect(catalog.cards['f35491d4-40a6-9988-1d9e-c097b445428a']?.name, isNotEmpty);
+    expect(catalog.sprays['f11aebd4-46f9-25ae-4715-25b76062d7e7']?.name, isNotEmpty);
+    expect(catalog.bundles['a4102640-42ce-c5e8-562a-06937ec4d844']?.banner, isNotNull);
+  });
+
+  test('pruning drops unused fields without changing the parsed catalog', () {
+    final pruned = {for (final e in fixtureData().entries) e.key: prune(e.value) as List<dynamic>};
+    expect(jsonEncode(pruned), isNot(contains('assetPath')));
+    final again = parse(pruned);
+    expect(again.skins.length, catalog.skins.length);
+    expect(named(again, 'RGX 11z Pro Vandal').chromas.map((c) => c.render),
+        named(catalog, 'RGX 11z Pro Vandal').chromas.map((c) => c.render));
+    expect(again.weapons.values.map((w) => w.category), catalog.weapons.values.map((w) => w.category));
+  });
+}

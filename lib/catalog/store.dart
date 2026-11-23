@@ -1,0 +1,105 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:dio/dio.dart';
+
+import 'model.dart';
+import 'parse.dart';
+
+/// Caches the catalog as one pruned JSON file per endpoint plus `meta.json`.
+///
+/// `meta.json` is written last and deleted first, so a crash mid-write leaves "no catalog" (next launch
+/// re-syncs) rather than a mix of two patches.
+class CatalogStore {
+  CatalogStore(this.dir, this._dio);
+
+  final Directory dir;
+  final Dio _dio;
+  static const _base = 'https://valorant-api.com';
+
+  File _file(String name) => File('${dir.path}/$name.json');
+  File get _meta => _file('meta');
+
+  /// The cached catalog, or null when no complete, readable cache exists.
+  Future<Catalog?> load() async {
+    try {
+      final meta = await _meta.readAsString();
+      final bodies = {for (final n in catalogEndpoints.keys) n: await _file(n).readAsString()};
+      return await _parseCachedInIsolate(meta, bodies);
+    } on Object {
+      return null; // missing or corrupt: the next sync rewrites it
+    }
+  }
+
+  /// Downloads the catalog when the live patch differs from the cache (or always, with [force]).
+  /// Returns the new catalog, or null when the cache is already current.
+  /// Throws on any network or parse failure, leaving the cache untouched.
+  Future<Catalog?> sync({bool force = false}) async {
+    final version = (await _dio.get<Map<String, dynamic>>('$_base/v1/version')).data!['data'] as Map<String, dynamic>;
+    final manifestId = version['manifestId'] as String;
+    final clientVersion = version['riotClientVersion'] as String;
+    if (!force && manifestId == await _cachedManifest()) return null;
+
+    // Cold valorant-api.com responses took 8-18 s in P0, so allow a long read.
+    final bodies = Map.fromEntries(await Future.wait(catalogEndpoints.entries.map((e) async {
+      final r = await _dio.get<String>(
+        '$_base${e.value}',
+        options: Options(responseType: ResponseType.plain, receiveTimeout: const Duration(seconds: 60)),
+      );
+      return MapEntry(e.key, r.data!);
+    })));
+    final (catalog, pruned) = await _parseLiveInIsolate(manifestId, clientVersion, bodies);
+
+    await dir.create(recursive: true);
+    if (await _meta.exists()) await _meta.delete();
+    for (final e in pruned.entries) {
+      await _writeAtomically(_file(e.key), e.value);
+    }
+    await _writeAtomically(_meta, jsonEncode({'manifestId': manifestId, 'clientVersion': clientVersion}));
+    return catalog;
+  }
+
+  Future<String?> _cachedManifest() async {
+    try {
+      return (jsonDecode(await _meta.readAsString()) as Map)['manifestId'] as String?;
+    } on Object {
+      return null;
+    }
+  }
+
+  static Future<void> _writeAtomically(File f, String contents) async {
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsString(contents, flush: true);
+    await tmp.rename(f.path);
+  }
+}
+
+// Isolates start only from these top-level functions. A closure created inside a CatalogStore method shares
+// its variable context with sibling closures that use `_dio`, so it would try to copy the Dio (and its native
+// HttpClient) into the new isolate and fail with "Illegal argument in isolate message".
+Future<(Catalog, Map<String, String>)> _parseLiveInIsolate(
+        String manifestId, String clientVersion, Map<String, String> bodies) =>
+    Isolate.run(() => _parseLive(manifestId, clientVersion, bodies));
+
+Future<Catalog> _parseCachedInIsolate(String meta, Map<String, String> bodies) =>
+    Isolate.run(() => _parseCached(meta, bodies));
+
+(Catalog, Map<String, String>) _parseLive(String manifestId, String clientVersion, Map<String, String> bodies) {
+  final data = {
+    for (final e in bodies.entries) e.key: prune((jsonDecode(e.value) as Map<String, dynamic>)['data']) as List<dynamic>,
+  };
+  return (
+    parseCatalog(manifestId: manifestId, clientVersion: clientVersion, data: data),
+    {for (final e in data.entries) e.key: jsonEncode(e.value)},
+  );
+}
+
+Catalog _parseCached(String meta, Map<String, String> bodies) {
+  final m = jsonDecode(meta) as Map<String, dynamic>;
+  return parseCatalog(
+    manifestId: m['manifestId'] as String,
+    clientVersion: m['clientVersion'] as String,
+    data: {for (final e in bodies.entries) e.key: jsonDecode(e.value) as List<dynamic>},
+  );
+}

@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'catalog_tab.dart';
+import 'diag.dart';
+
 /// The four top-level tabs. Order here is the order in the bottom bar.
 enum AppTab {
   shop('Shop', Icons.storefront_outlined, Icons.storefront),
@@ -29,7 +32,9 @@ class _ShellState extends State<Shell> {
       // IndexedStack keeps each tab's scroll position and state when switching.
       body: IndexedStack(
         index: _tab.index,
-        children: [for (final t in AppTab.values) _Placeholder(t)],
+        children: [
+          for (final t in AppTab.values) t == AppTab.catalog ? const CatalogTab() : _Placeholder(t),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab.index,
@@ -53,7 +58,12 @@ class _TopBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return AppBar(
-      title: const Text('Not signed in'),
+      title: diagEnabled
+          ? ValueListenableBuilder(
+              valueListenable: firstRowsMs,
+              builder: (_, ms, _) => Text('first rows: ${ms ?? '…'} ms'),
+            )
+          : const Text('Not signed in'),
       actions: const [
         Padding(padding: EdgeInsets.only(right: 16), child: Center(child: Text('— VP'))),
       ],
