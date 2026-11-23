@@ -45,7 +45,7 @@ void main() {
     const marks = {
       'Shop': 'Sign in to see your daily shop.',
       'Loadout': 'Sign in to see your loadout.',
-      'Owned': 'Owned tab',
+      'Owned': 'Sign in to see your owned skins.',
     };
     void expectVisible(String label) {
       for (final e in marks.entries) {

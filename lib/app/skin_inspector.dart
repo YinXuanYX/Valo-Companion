@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../catalog/model.dart';
+import '../owned/model.dart';
 import 'images.dart';
 
 /// Detail sheet for one skin: chroma swatches, upgrade levels and preview videos (PRD FR-1.5 / FR-4.4).
-Future<void> showSkinInspector(BuildContext context, Skin skin, Catalog catalog, {int? priceVp}) {
+/// With [owned], locked levels and variants are marked (PRD Feature 3 acceptance).
+Future<void> showSkinInspector(BuildContext context, Skin skin, Catalog catalog, {int? priceVp, OwnedSkin? owned}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -14,16 +16,24 @@ Future<void> showSkinInspector(BuildContext context, Skin skin, Catalog catalog,
       expand: false,
       initialChildSize: 0.75,
       maxChildSize: 0.95,
-      builder: (_, scroll) => _Inspector(skin: skin, catalog: catalog, priceVp: priceVp, scroll: scroll),
+      builder: (_, scroll) =>
+          _Inspector(skin: skin, catalog: catalog, priceVp: priceVp, owned: owned, scroll: scroll),
     ),
   );
 }
 
 class _Inspector extends StatefulWidget {
-  const _Inspector({required this.skin, required this.catalog, required this.priceVp, required this.scroll});
+  const _Inspector({
+    required this.skin,
+    required this.catalog,
+    required this.priceVp,
+    required this.owned,
+    required this.scroll,
+  });
   final Skin skin;
   final Catalog catalog;
   final int? priceVp;
+  final OwnedSkin? owned;
   final ScrollController scroll;
 
   @override
@@ -75,7 +85,13 @@ class _InspectorState extends State<_Inspector> {
                     width: 2,
                   ),
                 ),
-                child: ClipOval(child: SkinImage(c.swatch ?? c.icon, width: 40, height: 40)),
+                child: Stack(alignment: Alignment.center, children: [
+                  Opacity(
+                    opacity: _locked(c) ? 0.35 : 1,
+                    child: ClipOval(child: SkinImage(c.swatch ?? c.icon, width: 40, height: 40)),
+                  ),
+                  if (_locked(c)) const Icon(Icons.lock, size: 18),
+                ]),
               ),
             ),
         ]),
@@ -93,6 +109,7 @@ class _InspectorState extends State<_Inspector> {
           contentPadding: EdgeInsets.zero,
           leading: CircleAvatar(radius: 14, child: Text('${i + 1}')),
           title: Text(_levelLabel(l.name, skin.name, i)),
+          subtitle: widget.owned == null ? null : Text(widget.owned!.ownsLevel(l) ? 'Unlocked' : 'Locked'),
           trailing: l.video == null
               ? null
               : IconButton(
@@ -102,6 +119,8 @@ class _InspectorState extends State<_Inspector> {
         ),
     ]);
   }
+
+  bool _locked(SkinChroma c) => widget.owned != null && !widget.owned!.ownsChroma(c);
 
   /// Level names repeat the skin name ("Reaver Vandal Level 2"); show just what's new.
   static String _levelLabel(String level, String skin, int index) {

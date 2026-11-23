@@ -9,6 +9,7 @@ import 'catalog_tab.dart';
 import 'diag.dart';
 import 'loadout_tab.dart';
 import 'login_screen.dart';
+import 'owned_tab.dart';
 import 'shop_tab.dart';
 
 /// The four top-level tabs. Order here is the order in the bottom bar.
@@ -45,8 +46,8 @@ class _ShellState extends State<Shell> {
             switch (t) {
               AppTab.shop => const ShopTab(),
               AppTab.loadout => const LoadoutTab(),
+              AppTab.owned => const OwnedTab(),
               AppTab.catalog => const CatalogTab(),
-              _ => _Placeholder(t),
             },
         ],
       ),
@@ -161,14 +162,4 @@ void _showAccountSheet(BuildContext context, WidgetRef ref, Account account) {
       ]),
     ),
   );
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder(this.tab);
-  final AppTab tab;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(child: Text('${tab.label} tab', key: ValueKey('tab-${tab.name}')));
-  }
 }

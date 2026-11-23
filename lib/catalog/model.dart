@@ -7,7 +7,8 @@ extension type const SkinId(String value) {}
 extension type const SkinLevelId(String value) {} // Riot shop OfferIDs are levels[0] ids.
 extension type const ChromaId(String value) {}
 
-enum WeaponCategory { rifle, sidearm, smg, shotgun, sniper, heavy, melee }
+/// Declared in the in-game Collection order, so `.index` and `.values` sort like the game does.
+enum WeaponCategory { sidearm, smg, shotgun, rifle, sniper, heavy, melee }
 
 final class Weapon {
   const Weapon({required this.id, required this.name, required this.category, required this.icon});

@@ -70,16 +70,8 @@ final class LoadoutRow {
   }
 }
 
-/// The in-game Collection order: by category, then the game's own order within it.
-const _categoryOrder = [
-  WeaponCategory.sidearm,
-  WeaponCategory.smg,
-  WeaponCategory.shotgun,
-  WeaponCategory.rifle,
-  WeaponCategory.sniper,
-  WeaponCategory.heavy,
-  WeaponCategory.melee,
-];
+/// The in-game Collection order: by category (`WeaponCategory` is declared in that order), then the game's own
+/// order within it.
 const _nameOrder = [
   'Classic', 'Shorty', 'Frenzy', 'Ghost', 'Bandit', 'Sheriff', 'Stinger', 'Spectre', 'Bucky', 'Judge', //
   'Bulldog', 'Guardian', 'Phantom', 'Vandal', 'Marshal', 'Outlaw', 'Operator', 'Ares', 'Odin', 'Melee',
@@ -96,7 +88,7 @@ List<LoadoutRow> loadoutRows(Loadout loadout, Catalog catalog) {
         buddy: g.buddyLevelId == null ? null : catalog.buddies[g.buddyLevelId],
       ),
   ];
-  int cat(LoadoutRow r) => r.weapon == null ? 99 : _categoryOrder.indexOf(r.weapon!.category);
+  int cat(LoadoutRow r) => r.weapon?.category.index ?? 99;
   int pos(LoadoutRow r) {
     final i = _nameOrder.indexOf(r.weapon?.name ?? '');
     return i < 0 ? 999 : i; // a weapon added after this list sorts last in its category
