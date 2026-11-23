@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
+import '../riot/providers.dart';
 import 'catalog_tab.dart';
 import 'diag.dart';
 import 'login_screen.dart';
@@ -82,7 +83,15 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
       actions: [
         if (diagEnabled)
           ValueListenableBuilder(valueListenable: firstRowsMs, builder: (_, ms, _) => Text('${ms ?? '…'} ms  ')),
-        const Padding(padding: EdgeInsets.only(right: 16), child: Center(child: Text('— VP'))),
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Center(
+            child: Text(switch (ref.watch(walletProvider)) {
+              AsyncData(value: final w?) => '${w.vp} VP · ${w.rp} RP',
+              _ => '— VP',
+            }),
+          ),
+        ),
       ],
     );
   }

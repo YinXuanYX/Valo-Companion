@@ -26,14 +26,23 @@ class FakeHttp implements HttpClientAdapter {
 
   /// Path -> (status, JSON body). Unknown paths return 404.
   final Map<String, (int, String)> routes;
+
+  /// Path -> responses served in order before falling back to [routes] (e.g. a 401, then a 200).
+  final sequences = <String, List<(int, String)>>{};
+
   final requests = <String>[];
+  final sent = <RequestOptions>[];
 
   Dio dio() => Dio()..httpClientAdapter = this;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancel) async {
     requests.add(options.uri.path);
-    final (status, body) = routes[options.uri.path] ?? (404, '{}');
+    sent.add(options);
+    final queued = sequences[options.uri.path];
+    final (status, body) = (queued != null && queued.isNotEmpty ? queued.removeAt(0) : null) ??
+        routes[options.uri.path] ??
+        (404, '{}');
     return ResponseBody.fromString(body, status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });
