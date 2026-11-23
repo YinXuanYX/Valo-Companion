@@ -24,7 +24,8 @@ final class Loadout {
   final int? accountLevel;
 }
 
-/// `GET /personalization/v2/players/{puuid}/playerloadout`. Read-only; the app never sends a loadout back.
+/// `GET /personalization/v3/players/{puuid}/playerloadout` (v2 was retired by Riot in Sept 2026 and 404s).
+/// Read-only; the app never sends a loadout back.
 Loadout parseLoadout(Object? json) {
   final j = json! as Map<String, dynamic>;
   final identity = j['Identity'] as Map<String, dynamic>? ?? const {};
@@ -42,7 +43,8 @@ Loadout parseLoadout(Object? json) {
     ],
     cardId: opt(identity['PlayerCardID']),
     titleId: opt(identity['PlayerTitleID']),
-    accountLevel: (identity['AccountLevel'] as num?)?.toInt(),
+    // v3 always reports 0 (measured 2026-11-23); treat 0 as "not provided" rather than showing "Level 0".
+    accountLevel: switch ((identity['AccountLevel'] as num?)?.toInt()) { null || 0 => null, final n => n },
   );
 }
 

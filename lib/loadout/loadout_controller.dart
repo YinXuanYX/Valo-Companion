@@ -14,7 +14,7 @@ class LoadoutController extends CachedResource<Loadout> {
   String get cacheName => 'loadout.json';
 
   @override
-  Future<Object?> fetchRaw(RiotClient client) => client.get('/personalization/v2/players/{puuid}/playerloadout');
+  Future<Object?> fetchRaw(RiotClient client) => client.get('/personalization/v3/players/{puuid}/playerloadout');
 
   @override
   Loadout parse(Object? raw, DateTime fetchedAt) => parseLoadout(raw);
