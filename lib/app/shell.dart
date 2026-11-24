@@ -6,6 +6,7 @@ import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../riot/wallet.dart';
 import 'catalog_tab.dart';
+import 'collection_tab.dart';
 import 'diag.dart';
 import 'loadout_tab.dart';
 import 'login_screen.dart';
@@ -19,6 +20,7 @@ import 'ui.dart';
 enum AppTab {
   shop('Shop', Icons.storefront_outlined, Icons.storefront),
   loadout('Loadout', Icons.backpack_outlined, Icons.backpack),
+  collection('Collection', Icons.star_outline, Icons.star),
   catalog('Catalog', Icons.auto_stories_outlined, Icons.auto_stories);
 
   const AppTab(this.label, this.icon, this.selectedIcon);
@@ -69,6 +71,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                 child: switch (t) {
                   AppTab.shop => const ShopTab(),
                   AppTab.loadout => const LoadoutTab(),
+                  AppTab.collection => const CollectionTab(),
                   AppTab.catalog => const CatalogTab(),
                 },
               ),

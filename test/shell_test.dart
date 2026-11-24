@@ -45,6 +45,7 @@ void main() {
     const marks = {
       'Shop': 'Sign in to see your daily shop.',
       'Loadout': 'Sign in to see your loadout.',
+      'Collection': 'Sign in to see what your skins are worth.',
     };
     void expectVisible(String label) {
       for (final e in marks.entries) {
@@ -52,8 +53,12 @@ void main() {
       }
     }
 
+    // The bottom bar, in order.
+    final labels = [for (final l in ['SHOP', 'LOADOUT', 'COLLECTION', 'CATALOG']) tester.getCenter(find.text(l)).dx];
+    expect(labels, [...labels]..sort());
+
     expectVisible('Shop');
-    for (final label in ['Loadout', 'Catalog', 'Shop']) {
+    for (final label in ['Loadout', 'Collection', 'Catalog', 'Shop']) {
       await tester.tap(find.text(label.toUpperCase()));
       await tester.pump();
       expectVisible(label);

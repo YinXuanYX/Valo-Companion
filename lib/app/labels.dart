@@ -10,3 +10,22 @@ const categoryLabels = {
   WeaponCategory.heavy: 'Heavies',
   WeaponCategory.melee: 'Melee',
 };
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// "12 Nov", in local time.
+String dayMonth(DateTime t) {
+  final l = t.toLocal();
+  return '${l.day} ${_months[l.month - 1]}';
+}
+
+/// "Mon 23 Nov", in local time.
+String weekdayDayMonth(DateTime t) => '${_weekdays[t.toLocal().weekday - 1]} ${dayMonth(t)}';
+
+/// "08:06", in local time.
+String clockTime(DateTime t) {
+  final l = t.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(l.hour)}:${two(l.minute)}';
+}

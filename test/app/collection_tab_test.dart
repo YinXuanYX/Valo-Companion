@@ -1,0 +1,119 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:valo_companion/app/collection_tab.dart';
+import 'package:valo_companion/app/theme.dart';
+import 'package:valo_companion/auth/auth_controller.dart';
+import 'package:valo_companion/auth/model.dart';
+import 'package:valo_companion/catalog/model.dart';
+import 'package:valo_companion/catalog/providers.dart';
+import 'package:valo_companion/collection/value.dart';
+import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/main.dart';
+import 'package:valo_companion/owned/model.dart';
+import 'package:valo_companion/owned/owned_controller.dart';
+import 'package:valo_companion/shop/model.dart';
+import 'package:valo_companion/shop/shop_controller.dart';
+
+import '../catalog/parse_test.dart' show fixtureData, parse, named;
+import '../support/temp_dir.dart';
+
+class _Catalog extends CatalogNotifier {
+  _Catalog(this.catalog);
+  final Catalog catalog;
+  @override
+  Future<Catalog> build() async => catalog;
+}
+
+class _Owned extends OwnedController {
+  _Owned(this.owned);
+  final Owned owned;
+  @override
+  Future<Owned?> build() async => owned;
+}
+
+class _Prices extends PricesController {
+  _Prices(this.prices);
+  final Prices prices;
+  @override
+  Future<Prices?> build() async => prices;
+}
+
+class _NoShop extends ShopController {
+  @override
+  Future<Shop?> build() async => null;
+}
+
+void main() {
+  final catalog = parse(fixtureData());
+  late Directory dir;
+  setUp(() => dir = Directory.systemTemp.createTempSync('collection_tab_test'));
+  tearDown(() => deleteTempDir(dir));
+
+  Future<void> pump(WidgetTester tester, {bool signedIn = false, List<Override> extra = const []}) async {
+    final account = File('${dir.path}/account.json');
+    if (signedIn) {
+      account.writeAsStringSync(
+          jsonEncode(const Account(puuid: Puuid('p'), shard: Shard.ap, gameName: 'P', tagLine: 'T').toJson()));
+    }
+    await tester.pumpWidget(appScope(
+      overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(account),
+        catalogProvider.overrideWith(() => _Catalog(catalog)),
+        shopProvider.overrideWith(_NoShop.new),
+        ...extra,
+      ],
+      child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CollectionTab())),
+    ));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100))); // local files load
+    await tester.pump(); // rebuild with the loaded data
+    await tester.pump(const Duration(seconds: 1)); // count-up and entrance animations
+    await tester.pump(const Duration(seconds: 1));
+  }
+
+  testWidgets('daily shop alerts are off by default', (tester) async {
+    await pump(tester, signedIn: true, extra: [
+      ownedProvider.overrideWith(() => _Owned(const Owned(levels: {}, chromas: {}))),
+      pricesProvider.overrideWith(() => _Prices(const {})),
+    ]);
+    expect(find.text('DAILY SHOP ALERTS'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.textContaining('BATTERY SETTINGS'), findsNothing);
+  });
+
+  testWidgets('signed out: a sign-in prompt for the value, the rest of the tab still shows', (tester) async {
+    await pump(tester);
+    expect(find.text('Sign in to see what your skins are worth.'), findsOneWidget);
+    expect(find.text('Tap the star on any skin in Catalog to add it here.'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull); // alerts need a Riot session
+  });
+
+  testWidgets('the value panel totals owned skins at store prices', (tester) async {
+    final rgx = named(catalog, 'RGX 11z Pro Vandal'), odin = named(catalog, 'Altitude Odin');
+    final immortalized = named(catalog, 'Immortalized Vandal');
+    await pump(tester, signedIn: true, extra: [
+      ownedProvider.overrideWith(() => _Owned(Owned(
+            levels: {rgx.levels.first.id, odin.levels.first.id, immortalized.levels.first.id},
+            chromas: const {},
+          ))),
+      pricesProvider.overrideWith(() => _Prices({rgx.levels.first.id: 2175, odin.levels.first.id: 1275})),
+    ]);
+    expect(find.text('3,450'), findsOneWidget);
+    expect(find.text('3 skins · 1 not sold for VP'), findsOneWidget);
+    expect(find.text('EXCLUSIVE'), findsOneWidget);
+    expect(find.text('VANDAL'), findsOneWidget);
+  });
+
+  testWidgets('no prices: the owned count, never a wrong total', (tester) async {
+    await pump(tester, signedIn: true, extra: [
+      ownedProvider.overrideWith(() => _Owned(Owned(levels: {named(catalog, 'Altitude Odin').levels.first.id}, chromas: const {}))),
+      pricesProvider.overrideWith(() => _Prices(const {})),
+    ]);
+    expect(find.text('1 SKIN'), findsOneWidget);
+    expect(find.textContaining('Prices unavailable'), findsOneWidget);
+  });
+}
