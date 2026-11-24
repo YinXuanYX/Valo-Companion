@@ -142,6 +142,32 @@ void main() {
     expect(historyCalls, 1);
   });
 
+  test('two queries loading at once both keep their matches and history on disk', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 2,
+        'History': [
+          for (var i = 1; i <= 2; i++) {'MatchID': 'm-$i', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+    for (var i = 1; i <= 2; i++) {
+      http.routes['/match-details/v1/matches/m-$i'] = (200, jsonEncode(makeMatchDetails('m-$i', startMillis: startMillis)));
+    }
+
+    final c = app();
+    await Future.wait([
+      fetchStats(c, const StatsQuery(StatsQueue.competitive, RecentRange(1))),
+      fetchStats(c, const StatsQuery(StatsQueue.unrated, RecentRange(2))),
+    ]);
+
+    final saved = (await JsonCache(File('${dir.path}/${AccountCache.matches.file}')).read())!.data! as Map;
+    expect((saved['lines'] as Map).keys, unorderedEquals(['m-1', 'm-2']));
+    expect((saved['history'] as Map).keys, unorderedEquals(['competitive', 'unrated']));
+  });
+
   test('second run makes zero match-details requests and zero history requests', () async {
     final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
     http.routes['/match-history/v1/history/puuid-1'] = (

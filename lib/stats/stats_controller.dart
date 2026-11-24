@@ -79,6 +79,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
         _now().difference(hist.fetchedAt) < historyMaxAge;
     _forceHistoryRefetch = false;
 
+    Object? historyError;
     final List<String> ids;
     final List<int> starts;
 
@@ -99,7 +100,11 @@ class StatsController extends AsyncNotifier<StatsView?> {
         try {
           raw = await client.get(path);
         } catch (e) {
-          return StatsView(lines: const [], loaded: 0, total: 0, error: e);
+          if (hist == null) return StatsView(lines: const [], loaded: 0, total: 0, error: e);
+          historyError = e;
+          ids..clear()..addAll(hist.ids);
+          starts..clear()..addAll(hist.starts);
+          break;
         }
         if (raw is! Map<String, dynamic>) break;
 
@@ -134,8 +139,10 @@ class StatsController extends AsyncNotifier<StatsView?> {
         startIndex += 20;
       }
 
-      cachedHistory[query.queue.id] = _QueueHistory(fetchedAt: _now(), ids: ids, starts: starts);
-      _lastFetchedHistory = _now();
+      if (historyError == null) {
+        cachedHistory[query.queue.id] = _QueueHistory(fetchedAt: _now(), ids: ids, starts: starts);
+        _lastFetchedHistory = _now();
+      }
     }
 
     // Determine target match IDs for this query
@@ -179,7 +186,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
 
     if (missingIds.isEmpty) {
       await _saveCache(puuid, cachedLines, cachedHistory);
-      return StatsView(lines: currentViewLines(), loaded: loaded, total: total);
+      return StatsView(lines: currentViewLines(), loaded: loaded, total: total, error: historyError);
     }
 
     Object? fetchError;
@@ -210,7 +217,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
       }
     }
 
-    return StatsView(lines: currentViewLines(), loaded: loaded, total: total, error: fetchError);
+    return StatsView(lines: currentViewLines(), loaded: loaded, total: total, error: fetchError ?? historyError);
   }
 
   /// Forces a history refetch respecting the 30 s cooldown.
@@ -253,11 +260,24 @@ class StatsController extends AsyncNotifier<StatsView?> {
     return (lines, history);
   }
 
-  Future<void> _saveCache(
-    String puuid,
-    Map<String, MatchLine> lines,
-    Map<String, _QueueHistory> history,
-  ) async {
+  static Future<void> _writes = Future.value();
+
+  /// Every query's controller shares matches.json, so writes queue up and merge with what is on disk first.
+  Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, _QueueHistory> history) {
+    final write = _writes.then((_) => _mergeAndWrite(puuid, lines, history));
+    _writes = write.catchError((Object _) {});
+    return write;
+  }
+
+  Future<void> _mergeAndWrite(String puuid, Map<String, MatchLine> lines, Map<String, _QueueHistory> history) async {
+    final (diskLines, diskHistory) = await _loadCache(puuid);
+    for (final e in diskLines.entries) {
+      lines.putIfAbsent(e.key, () => e.value);
+    }
+    for (final e in diskHistory.entries) {
+      final mine = history[e.key];
+      if (mine == null || e.value.fetchedAt.isAfter(mine.fetchedAt)) history[e.key] = e.value;
+    }
     final now = _now();
     await _cache.write(CacheEntry(
       owner: puuid,

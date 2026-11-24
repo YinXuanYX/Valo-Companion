@@ -495,11 +495,15 @@ class _StatsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
+    final catalog = this.catalog;
+    if (catalog == null) {
+      return const _Panel(child: SizedBox(height: 160, child: Center(child: CircularProgressIndicator(strokeWidth: 3))));
+    }
     final now = DateTime.now();
     final query = defaultStatsQuery(catalog, now);
     final statsAsync = ref.watch(statsProvider(query));
 
-    final act = query.range is ActRange ? catalog?.acts[(query.range as ActRange).actId] : null;
+    final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
     final rangeLabel = act?.title ?? 'CURRENT ACT';
 
     return _Panel(

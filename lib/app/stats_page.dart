@@ -31,6 +31,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider).value;
+    if (catalog == null) return const Scaffold(body: Center(child: CircularProgressIndicator(strokeWidth: 3)));
     final now = DateTime.now();
     final defaultQuery = defaultStatsQuery(catalog, now);
 
@@ -224,7 +225,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(12),
       decoration: const ShapeDecoration(
-        color: Color(0x33FF4655),
+        color: Palette.redWash,
         shape: CutCornerBorder(cut: 8, side: BorderSide(color: Palette.red)),
       ),
       child: Row(
@@ -337,7 +338,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
         LineChartBarData(
           spots: acsSpots,
           isCurved: true,
-          color: const Color(0xFF55C7B7),
+          color: Palette.teal,
           barWidth: 2.5,
           dotData: FlDotData(show: acsSpots.length <= 25),
         ),
@@ -380,9 +381,9 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           Row(
             children: [
               if (showAcs) ...[
-                Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF55C7B7), shape: BoxShape.circle)),
+                Container(width: 8, height: 8, decoration: const BoxDecoration(color: Palette.teal, shape: BoxShape.circle)),
                 const SizedBox(width: 6),
-                Text('ACS', style: t.labelSmall?.copyWith(fontSize: 10, color: const Color(0xFF55C7B7))),
+                Text('ACS', style: t.labelSmall?.copyWith(fontSize: 10, color: Palette.teal)),
                 const SizedBox(width: 14),
               ],
               if (showHs) ...[

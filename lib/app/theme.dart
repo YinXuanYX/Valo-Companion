@@ -14,6 +14,8 @@ abstract final class Palette {
   static const muted = Color(0xFF8E9AA3); // secondary text
   static const night = Color(0xFF9D7BFF); // Night Market accent
   static const success = Color(0xFF4FE3A8);
+  static const teal = Color(0xFF55C7B7); // second chart series
+  static const redWash = Color(0x33FF4655); // error banner fill
 }
 
 const display = 'BebasNeue';
