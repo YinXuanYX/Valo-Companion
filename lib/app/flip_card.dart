@@ -282,6 +282,7 @@ class _BackPainter extends CustomPainter {
 }
 
 /// The face-up side shared by daily and Night Market cards: a wash of the tier colour behind the skin.
+/// [highlight] (a wishlist skin) swaps the tier border for a red glow.
 class CardFront extends StatelessWidget {
   const CardFront({
     super.key,
@@ -291,6 +292,7 @@ class CardFront extends StatelessWidget {
     required this.name,
     required this.price,
     this.badge,
+    this.highlight = false,
   });
   final Color tierColor;
   final Widget? tierIcon;
@@ -298,12 +300,18 @@ class CardFront extends StatelessWidget {
   final String name;
   final Widget price;
   final Widget? badge;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: ShapeDecoration(
-        shape: _cardShape.copyWith(side: BorderSide(color: tierColor.withValues(alpha: 0.7), width: 1.2)),
+        shape: _cardShape.copyWith(
+          side: highlight
+              ? const BorderSide(color: Palette.red, width: 1.6)
+              : BorderSide(color: tierColor.withValues(alpha: 0.7), width: 1.2),
+        ),
+        shadows: [if (highlight) BoxShadow(color: Palette.red.withValues(alpha: 0.45), blurRadius: 16, spreadRadius: 1)],
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -316,8 +324,8 @@ class CardFront extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             SizedBox(width: 22, height: 22, child: tierIcon),
-            const Spacer(),
-            ?badge,
+            const SizedBox(width: 8),
+            Expanded(child: Align(alignment: Alignment.centerRight, child: badge)),
           ]),
           Expanded(child: Center(child: image)),
           Text(

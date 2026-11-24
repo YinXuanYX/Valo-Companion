@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
+import '../collection/alerts.dart';
+import '../collection/wishlist.dart';
 import '../riot/wallet.dart';
 import '../shop/model.dart';
 import '../shop/reveals.dart';
@@ -70,10 +72,13 @@ class _ShopViewState extends ConsumerState<_ShopView> {
       for (final o in shop.daily)
         if (!reveals.containsKey(dailyRevealKey(o.offerId.value))) dailyRevealKey(o.offerId.value),
     ];
+    final wishlist = ref.watch(wishlistProvider).value ?? const {};
+    final hits = catalog == null ? const <WishlistHit>[] : wishlistHits(shop, wishlist, catalog);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
+        if (hits.isNotEmpty) Entrance(child: _WishlistBanner(hits)),
         Entrance(
           child: SectionTitle(
             'Daily offers',
@@ -101,11 +106,11 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         ),
         _cardGrid([
           for (final (i, offer) in shop.daily.indexed)
-            _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value))),
+            _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value)), wishlist),
         ]),
         if (shop.nightMarket case final market?) ...[
           const SizedBox(height: 28),
-          NightMarketSection(market: market, catalog: catalog),
+          NightMarketSection(market: market, catalog: catalog, wishlist: wishlist),
         ],
         if (shop.bundles.isNotEmpty) ...[
           const SizedBox(height: 28),
@@ -129,8 +134,9 @@ class _ShopViewState extends ConsumerState<_ShopView> {
     );
   }
 
-  Widget _dailyCard(int i, DailyOffer offer, Catalog? catalog, bool revealed) {
+  Widget _dailyCard(int i, DailyOffer offer, Catalog? catalog, bool revealed, Set<SkinId> wishlist) {
     final skin = catalog?.skins[catalog.levelToSkin[offer.offerId]];
+    final starred = skin != null && wishlist.contains(skin.id);
     final key = dailyRevealKey(offer.offerId.value);
     return Entrance(
       index: i,
@@ -141,7 +147,7 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         color: tierColor(skin, fallback: Palette.red),
         onReveal: () => ref.read(revealsProvider.notifier).reveal([key], widget.shop.dailyExpiresAt),
         onTapFront: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
-        front: skinFront(skin, price: VpPrice(price: offer.vp)),
+        front: skinFront(skin, price: VpPrice(price: offer.vp), badge: starred ? _wishlistTag : null, highlight: starred),
       ),
     );
   }
@@ -161,8 +167,10 @@ Widget _cardGrid(List<Widget> cards) => GridView.count(
 
 Color tierColor(Skin? skin, {Color fallback = Palette.muted}) => skin?.tier == null ? fallback : Color(skin!.tier!.argb);
 
+const _wishlistTag = Tag('★ WISHLIST', color: Palette.red);
+
 /// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
-Widget skinFront(Skin? skin, {required Widget price, Widget? badge}) => CardFront(
+Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlight = false}) => CardFront(
       tierColor: tierColor(skin),
       tierIcon: skin?.tier?.icon == null ? null : SkinImage(skin!.tier!.icon, width: 22, height: 22),
       image: skin == null
@@ -171,12 +179,47 @@ Widget skinFront(Skin? skin, {required Widget price, Widget? badge}) => CardFron
       name: skin?.name ?? 'New skin',
       price: price,
       badge: badge,
+      highlight: highlight,
     );
 
+/// "PRIME VANDAL IS IN YOUR SHOP" above the daily offers, with a red edge like a skin row's tier edge.
+class _WishlistBanner extends StatelessWidget {
+  const _WishlistBanner(this.hits);
+  final List<WishlistHit> hits;
+
+  @override
+  Widget build(BuildContext context) {
+    final skins = {for (final h in hits) h.skin.id: h.skin}.values.toList();
+    final title = skins.length == 1 ? '${skins.single.name} is in your shop' : '${skins.length} wishlist skins in your shop';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Container(
+        height: 52,
+        clipBehavior: Clip.antiAlias,
+        decoration: ShapeDecoration(
+          shape: const CutCornerBorder(cut: 10),
+          gradient: LinearGradient(colors: [Color.lerp(Palette.red, Palette.panel, 0.8)!, Palette.panel], stops: const [0, 0.5]),
+        ),
+        child: Row(children: [
+          Container(width: 3, color: Palette.red),
+          const SizedBox(width: 14),
+          const Icon(Icons.star, size: 20, color: Palette.red),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(title.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelLarge),
+          ),
+          const SizedBox(width: 14),
+        ]),
+      ),
+    );
+  }
+}
+
 class NightMarketSection extends ConsumerWidget {
-  const NightMarketSection({super.key, required this.market, required this.catalog});
+  const NightMarketSection({super.key, required this.market, required this.catalog, this.wishlist = const {}});
   final NightMarket market;
   final Catalog? catalog;
+  final Set<SkinId> wishlist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -202,7 +245,9 @@ class NightMarketSection extends ConsumerWidget {
         for (final (i, o) in market.offers.indexed)
           () {
             final skin = catalog?.skins[catalog.levelToSkin[o.offerId]];
+            final starred = skin != null && wishlist.contains(skin.id);
             final key = nightRevealKey(o.offerId.value);
+            final discount = Tag('-${o.discountPercent}%', color: Palette.night);
             return Entrance(
               index: 2 + i,
               child: FlipCard(
@@ -217,7 +262,10 @@ class NightMarketSection extends ConsumerWidget {
                 front: skinFront(
                   skin,
                   price: VpPrice(price: o.price, base: o.basePrice),
-                  badge: Tag('-${o.discountPercent}%', color: Palette.night),
+                  badge: starred
+                      ? Wrap(alignment: WrapAlignment.end, spacing: 4, runSpacing: 4, children: [_wishlistTag, discount])
+                      : discount,
+                  highlight: starred,
                 ),
               ),
             );
