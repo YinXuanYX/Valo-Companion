@@ -14,6 +14,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.webkit.CookieManager
 import android.webkit.WebSettings
 import io.flutter.FlutterInjector
@@ -32,9 +33,10 @@ class ShopCheckJob : JobService() {
         private const val TIMEOUT_MS = 60_000L
         private const val DAY_MS = 24 * 60 * 60 * 1000L
 
-        /** Books the check for [atMs], replacing any booked one. */
-        fun schedule(ctx: Context, atMs: Long) {
+        /** Books the check for [atMs], replacing any booked one. [force] (DIAG test runs) fetches past the cache. */
+        fun schedule(ctx: Context, atMs: Long, force: Boolean = false) {
             val job = JobInfo.Builder(JOB_ID, ComponentName(ctx, ShopCheckJob::class.java))
+                .setExtras(PersistableBundle().apply { putBoolean("force", force) })
                 .setMinimumLatency(maxOf(0L, atMs - System.currentTimeMillis()))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
@@ -59,6 +61,7 @@ class ShopCheckJob : JobService() {
             return false
         }
         this.params = params
+        val force = params.extras.getBoolean("force")
         val loader = FlutterInjector.instance().flutterLoader()
         loader.startInitialization(applicationContext)
         loader.ensureInitializationComplete(applicationContext, null)
@@ -66,6 +69,7 @@ class ShopCheckJob : JobService() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "valo/background").setMethodCallHandler { call, result ->
             when (call.method) {
                 "filesDir" -> result.success(filesDir.absolutePath)
+                "force" -> result.success(force)
                 "userAgent" -> result.success(WebSettings.getDefaultUserAgent(this))
                 "cookies" -> result.success(CookieManager.getInstance().getCookie(call.arguments as String))
                 "saveCookies" -> {

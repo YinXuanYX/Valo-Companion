@@ -128,10 +128,10 @@ List<Widget> _diagItems(BuildContext context, WidgetRef ref, BuildContext sheet)
       ListTile(
         leading: const Icon(Icons.notifications_outlined),
         title: const Text('DIAG: run background check now'),
-        subtitle: const Text('In 5 s. Swipe the app away to see it run.'),
+        subtitle: const Text('In 5 s, fetching even if the shop is cached. Swipe the app away to see it run.'),
         onTap: () => _then(sheet, () async {
           final messenger = ScaffoldMessenger.of(context);
-          await scheduleShopCheck(DateTime.now().add(const Duration(seconds: 5)));
+          await scheduleShopCheck(DateTime.now().add(const Duration(seconds: 5)), force: true);
           messenger.showSnackBar(const SnackBar(content: Text('Background check booked for 5 s from now')));
         }),
       ),

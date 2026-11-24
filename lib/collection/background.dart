@@ -67,8 +67,14 @@ const hitsNotification = 1, sessionNotification = 2;
 /// One daily background check: fetch the shop once, record it, and announce new wishlist hits.
 ///
 /// It never sends a Riot request when the app already loaded this rotation's shop, and never retries: a failure
-/// waits for the next rotation. [CheckResult.nextRun] is null when checks should stop.
-Future<CheckResult> runShopCheck({required ProviderContainer container, required Notify notify, required DateTime now}) async {
+/// waits for the next rotation. [CheckResult.nextRun] is null when checks should stop. [ignoreCache] (DIAG
+/// test runs only) fetches even when the app already loaded this rotation's shop.
+Future<CheckResult> runShopCheck({
+  required ProviderContainer container,
+  required Notify notify,
+  required DateTime now,
+  bool ignoreCache = false,
+}) async {
   final alerts = await container.read(alertsProvider.future);
   final session = container.read(authProvider);
   if (!alerts.enabled) return (outcome: const Skipped('alerts off'), nextRun: null);
@@ -76,22 +82,26 @@ Future<CheckResult> runShopCheck({required ProviderContainer container, required
 
   final cached = await JsonCache(File('${container.read(filesDirProvider)}/${AccountCache.storefront.file}')).read();
   final lastReset = cached?.owner == session.account.puuid.value ? cached!.expiresAt : null;
-  final (result, announced) = lastReset != null && now.isBefore(lastReset)
+  final (result, announced) = !ignoreCache && lastReset != null && now.isBefore(lastReset)
       // The app loaded today's shop, and its banner showed any hits.
       ? ((outcome: const Skipped('shop already loaded'), nextRun: nextCheckAfter(lastReset)), const <String>[])
-      : await _fetchAndAnnounce(container, alerts, notify, lastReset, now);
+      : await _fetchAndAnnounce(container, alerts, notify, lastReset, now, refetch: ignoreCache);
   await container.read(alertsProvider.notifier).recordCheck(at: now, result: describeCheck(result.outcome), announced: announced);
   return result;
 }
 
 Future<(CheckResult, List<String>)> _fetchAndAnnounce(
-    ProviderContainer container, AlertsState alerts, Notify notify, DateTime? lastReset, DateTime now) async {
+    ProviderContainer container, AlertsState alerts, Notify notify, DateTime? lastReset, DateTime now,
+    {required bool refetch}) async {
   try {
     final catalog = await container.read(catalogProvider.future);
     final wishlist = await container.read(wishlistProvider.future);
     // Listened to, so the rebuild after a reauth ends the session runs and settles the future (with null).
     final sub = container.listen(shopProvider, (_, _) {});
-    final shop = await container.read(shopProvider.future).whenComplete(sub.close) ?? (throw const SessionExpired());
+    final shop = await container.read(shopProvider.future).then((cached) async {
+      if (refetch && cached != null) await container.read(shopProvider.notifier).refresh();
+      return container.read(shopProvider).value;
+    }).whenComplete(sub.close) ?? (throw const SessionExpired());
     await container.read(shopHistoryProvider.notifier).record(shop);
     final hits = wishlistHits(shop, wishlist, catalog);
     final fresh = [for (final h in hits) if (!alerts.notified.contains(h.key)) h];
@@ -161,6 +171,7 @@ Future<void> backgroundCheck() async {
   try {
     final files = (await _channel.invokeMethod<String>('filesDir'))!;
     final userAgent = (await _channel.invokeMethod<String>('userAgent'))!;
+    final force = await _channel.invokeMethod<bool>('force') ?? false;
     final dio = newDio();
     final container = ProviderContainer(retry: noRetry, overrides: [
       ...deviceOverrides(files, dio),
@@ -177,6 +188,7 @@ Future<void> backgroundCheck() async {
         container: container,
         notify: (id, title, body) => _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body}),
         now: DateTime.now(),
+        ignoreCache: force,
       ))
           .nextRun;
     } finally {

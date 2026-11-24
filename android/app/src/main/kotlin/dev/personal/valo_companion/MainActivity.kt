@@ -43,7 +43,7 @@ class MainActivity : FlutterActivity() {
                 "externalFilesDir" -> result.success(getExternalFilesDir(null)?.absolutePath)
                 "msSinceProcessStart" -> result.success(SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
                 "scheduleShopCheck" -> {
-                    ShopCheckJob.schedule(this, (call.arguments as Number).toLong())
+                    ShopCheckJob.schedule(this, call.argument<Number>("at")!!.toLong(), call.argument<Boolean>("force") ?: false)
                     result.success(null)
                 }
                 "cancelShopCheck" -> {

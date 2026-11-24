@@ -67,10 +67,11 @@ void main() {
     return c;
   }
 
-  Future<CheckResult> check() => runShopCheck(
+  Future<CheckResult> check({bool ignoreCache = false}) => runShopCheck(
         container: container(),
         notify: (id, title, body) async => notifications.add((id, title, body)),
         now: now,
+        ignoreCache: ignoreCache,
       );
 
   Future<void> setUpAlerts({bool enabled = true}) async {
@@ -104,6 +105,14 @@ void main() {
     expect(r.nextRun, reset.add(const Duration(minutes: 10)));
     expect(http.requests, isEmpty);
     expect(notifications, isEmpty);
+  });
+
+  test('a DIAG forced run fetches past a fresh cache, once', () async {
+    await setUpAlerts();
+    await cacheShop(expiresAt: now.add(const Duration(hours: 3))); // loaded 17 h ago
+    final r = await check(ignoreCache: true);
+    expect(r.outcome, isA<Checked>());
+    expect(storefrontCalls(), 1);
   });
 
   test('a new rotation: one storefront request, one notification, recorded; never announced twice', () async {
