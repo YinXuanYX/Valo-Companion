@@ -402,6 +402,20 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 maxX: (chronological.length - 1).clamp(0, double.infinity).toDouble(),
                 minY: 0,
                 maxY: maxVal,
+                lineTouchData: LineTouchData(
+                  touchTooltipData: LineTouchTooltipData(
+                    getTooltipColor: (_) => Palette.panelHigh,
+                    getTooltipItems: (spots) => [
+                      for (final spot in spots)
+                        LineTooltipItem(
+                          spot.bar.color == Palette.teal
+                              ? 'ACS ${spot.y.toStringAsFixed(2)}'
+                              : 'HS ${spot.y.toStringAsFixed(2)}%',
+                          TextStyle(fontFamily: body, fontWeight: FontWeight.w700, color: spot.bar.color),
+                        ),
+                    ],
+                  ),
+                ),
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
