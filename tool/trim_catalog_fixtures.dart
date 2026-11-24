@@ -23,6 +23,17 @@ const _tiers = {0, 1, 14, 21, 27}; // Unranked, an unused slot (dropped by the p
 const _acts = {'8102cd81-43a0-d0d7-bd59-47b8fe9bed1b', 'd816f426-48ea-f052-117f-9697a155b319', '3737c391-497a-6e82-aeb5-cc9f701f72e2'};
 const _borders = {1, 20, 40};
 const _titles = {'f8c974b0-4e0c-c0e6-174d-c1b6d990b2a6', 'a5d0a0db-47cf-d1c4-c441-2db1688457c8'};
+const _agents = {
+  'add6443a-41bd-e414-f6ad-e58d267f4e95', // Jett
+  '8e253930-4c05-31dd-1b6c-968525494517', // Omen
+  'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc', // Reyna
+};
+const _maps = {
+  '7eaecc1b-4337-bbf6-6ab9-04b8f06b3319', // Ascent
+  'd960549e-485c-e861-8d71-aa9d1aed12a2', // Split
+  '2c9d57ec-4431-9c5e-2939-8f9ef6dd5cba', // Bind
+  '2bee0dc9-4ffe-519b-1cbd-7fbe763a6047', // Haven
+};
 
 void main(List<String> args) {
   if (args.length != 1) {
@@ -70,4 +81,6 @@ void main(List<String> args) {
   ]);
   write('seasons', [for (final s in read('seasons')) if (_acts.contains(s['uuid'])) s]);
   write('levelborders', [for (final b in read('levelborders')) if (_borders.contains(b['startingLevel'])) b]);
+  write('agents', [for (final a in read('agents')) if (_agents.contains(a['uuid'])) a]);
+  write('maps', [for (final m in read('maps')) if (_maps.contains(m['uuid'])) m]);
 }

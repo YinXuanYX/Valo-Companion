@@ -63,5 +63,5 @@ Map<String, (int, String)> valapiRoutes({String manifestId = 'M1'}) => {
         }),
       ),
       for (final MapEntry(key: name, value: path) in catalogEndpoints.entries)
-        path: (200, File('test/fixtures/valapi/$name.json').readAsStringSync()),
+        Uri.parse(path).path: (200, File('test/fixtures/valapi/$name.json').readAsStringSync()),
     };

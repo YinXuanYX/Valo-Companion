@@ -123,6 +123,21 @@ final class BundleArt {
   final String? banner, vertical;
 }
 
+final class Agent {
+  const Agent({required this.id, required this.name, required this.icon});
+  final String id;
+  final String name;
+  final String? icon;
+}
+
+final class GameMap {
+  const GameMap({required this.id, required this.mapUrl, required this.name, required this.icon});
+  final String id;
+  final String mapUrl;
+  final String name;
+  final String? icon;
+}
+
 final class Catalog {
   const Catalog({
     required this.manifestId,
@@ -140,6 +155,8 @@ final class Catalog {
     required this.ranks,
     required this.acts,
     required this.levelBorders,
+    required this.agents,
+    required this.maps,
   });
 
   final String manifestId, clientVersion;
@@ -159,6 +176,10 @@ final class Catalog {
   final Map<int, RankTier> ranks;
   final Map<String, Act> acts;
   final List<LevelBorder> levelBorders; // ascending startingLevel
+  final Map<String, Agent> agents;
+
+  /// Keyed by [GameMap.mapUrl], which matches Riot match-details `mapId`.
+  final Map<String, GameMap> maps;
 
   Act? actAt(DateTime t) => acts.values.where((a) => !t.isBefore(a.start) && t.isBefore(a.end)).firstOrNull;
 

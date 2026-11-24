@@ -92,6 +92,20 @@ void main() {
     expect(catalog.borderFor(250)!.startingLevel, 40); // highest border in the fixture
   });
 
+  test('agents resolve by uuid with name and displayIcon', () {
+    final jett = catalog.agents['add6443a-41bd-e414-f6ad-e58d267f4e95'];
+    expect(jett, isNotNull);
+    expect(jett!.name, 'Jett');
+    expect(jett.icon, contains('displayicon.png'));
+  });
+
+  test('maps are keyed by mapUrl with name and listViewIcon', () {
+    final ascent = catalog.maps['/Game/Maps/Ascent/Ascent'];
+    expect(ascent, isNotNull);
+    expect(ascent!.name, 'Ascent');
+    expect(ascent.icon, contains('listviewicon.png'));
+  });
+
   test('pruning drops unused fields without changing the parsed catalog', () {
     final pruned = {for (final e in fixtureData().entries) e.key: prune(e.value) as List<dynamic>};
     expect(jsonEncode(pruned), isNot(contains('assetPath')));

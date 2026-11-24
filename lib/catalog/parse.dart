@@ -12,6 +12,8 @@ const catalogEndpoints = {
   'competitivetiers': '/v1/competitivetiers',
   'seasons': '/v1/seasons',
   'levelborders': '/v1/levelborders',
+  'agents': '/v1/agents?isPlayableCharacter=true',
+  'maps': '/v1/maps',
 };
 
 /// Fields the app never reads. Dropping them before caching keeps the on-disk catalog small and fast to decode.
@@ -192,5 +194,23 @@ Catalog parseCatalog({
       for (final l in rows('levelborders'))
         LevelBorder(startingLevel: (l['startingLevel'] as num).toInt(), badge: l['levelNumberAppearance'] as String?),
     ]..sort((a, b) => a.startingLevel.compareTo(b.startingLevel)),
+    agents: {
+      for (final a in rows('agents'))
+        a['uuid'] as String: Agent(
+          id: a['uuid'] as String,
+          name: a['displayName'] as String,
+          icon: a['displayIcon'] as String?,
+        ),
+    },
+    maps: {
+      for (final m in rows('maps'))
+        if (m['mapUrl'] != null)
+          m['mapUrl'] as String: GameMap(
+            id: m['uuid'] as String,
+            mapUrl: m['mapUrl'] as String,
+            name: m['displayName'] as String,
+            icon: m['listViewIcon'] as String? ?? m['displayIcon'] as String?,
+          ),
+    },
   );
 }
