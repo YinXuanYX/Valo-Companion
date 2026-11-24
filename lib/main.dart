@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:material_ui/material_ui.dart';
@@ -10,22 +7,16 @@ import 'app/shell.dart';
 import 'app/theme.dart';
 import 'auth/auth_controller.dart';
 import 'auth/hidden_reauth.dart';
-import 'catalog/providers.dart';
-import 'catalog/store.dart';
+import 'collection/background.dart';
 import 'common/providers.dart';
 import 'platform.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final files = await filesDir();
-  final dio = Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), receiveTimeout: const Duration(seconds: 20)));
   final reauth = HiddenReauth();
   runApp(appScope(
     overrides: [
-      filesDirProvider.overrideWithValue(files),
-      dioProvider.overrideWithValue(dio),
-      catalogStoreProvider.overrideWithValue(CatalogStore(Directory('$files/catalog'), dio)),
-      accountFileProvider.overrideWithValue(File('$files/account.json')),
+      ...deviceOverrides(await filesDir(), newDio()),
       reauthProvider.overrideWithValue(reauth.run),
       clearCookiesProvider.overrideWithValue(() => WebViewCookieManager().clearCookies()),
     ],
