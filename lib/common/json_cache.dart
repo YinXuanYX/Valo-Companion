@@ -30,19 +30,51 @@ class JsonCache {
     }
   }
 
-  Future<void> write(CacheEntry e) async {
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode({
-      'owner': e.owner,
-      'fetchedAt': e.fetchedAt.toIso8601String(),
-      'expiresAt': e.expiresAt.toIso8601String(),
-      'data': e.data,
-    }), flush: true);
-    await tmp.rename(file.path);
-  }
+  Future<void> write(CacheEntry e) => _writeAtomically(file, {
+        'owner': e.owner,
+        'fetchedAt': e.fetchedAt.toIso8601String(),
+        'expiresAt': e.expiresAt.toIso8601String(),
+        'data': e.data,
+      });
 
   Future<void> clear() async {
     if (await file.exists()) await file.delete();
   }
+}
+
+/// A local JSON file that the app keeps updating (wishlist, shop history, alert settings).
+///
+/// Each update starts from what is on disk, so a write from the background check is never lost, and updates run
+/// one at a time, so two quick ones never race on the temp file.
+class JsonFile {
+  JsonFile(this.file);
+  final File file;
+  Future<void> _last = Future.value();
+
+  /// The file's JSON, or null when it is missing or corrupt.
+  Future<Object?> read() async {
+    try {
+      return jsonDecode(await file.readAsString());
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Writes `change(current contents)`, skipping the write when nothing changed.
+  Future<void> update(Object? Function(Object? current) change) {
+    final run = _last.then((_) async {
+      final before = await read();
+      final after = change(before);
+      if (jsonEncode(after) != jsonEncode(before)) await _writeAtomically(file, after);
+    });
+    _last = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+}
+
+Future<void> _writeAtomically(File file, Object? json) async {
+  await file.parent.create(recursive: true);
+  final tmp = File('${file.path}.tmp');
+  await tmp.writeAsString(jsonEncode(json), flush: true);
+  await tmp.rename(file.path);
 }
