@@ -35,6 +35,9 @@ final class _QueueHistory {
   final List<int> starts; // ms
 }
 
+/// Match-details requests in flight, so overlapping queries (this act and all matches) send each one once.
+final _matchRequestsProvider = Provider<Map<String, Future<Object?>>>((_) => {});
+
 final statsProvider = AsyncNotifierProvider.family<StatsController, StatsView?, StatsQuery>(StatsController.new);
 
 /// Default query: competitive in the current act, or last 20 matches if no act is known.
@@ -71,6 +74,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
     final (cachedLines, cachedHistory) = await _loadCache(puuid);
 
     final client = ref.read(riotClientProvider);
+    final inFlight = ref.read(_matchRequestsProvider);
     final catalog = await ref.watch(catalogProvider.future);
     final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
 
@@ -163,20 +167,18 @@ class StatsController extends AsyncNotifier<StatsView?> {
       targetIds = ids;
     }
 
+    // Riot lists only about 30 days of matches, so act and all-time views read every stored line of the queue,
+    // including ones Riot no longer lists.
     List<MatchLine> currentViewLines() {
-      final result = <MatchLine>[];
-      for (final id in targetIds) {
-        final line = cachedLines[id];
-        if (line != null) {
-          if (act != null) {
-            if (!line.start.isBefore(act.start) && line.start.isBefore(act.end)) {
-              result.add(line);
-            }
-          } else {
-            result.add(line);
-          }
-        }
-      }
+      final result = switch (query.range) {
+        RecentRange() => [for (final id in targetIds) ?cachedLines[id]],
+        _ => [
+            for (final l in cachedLines.values)
+              if (l.queueId == query.queue.id &&
+                  (act == null || (!l.start.isBefore(act.start) && l.start.isBefore(act.end))))
+                l,
+          ],
+      };
       result.sort((a, b) => b.start.compareTo(a.start));
       return result;
     }
@@ -195,7 +197,9 @@ class StatsController extends AsyncNotifier<StatsView?> {
       if (i > 0 && requestGap > Duration.zero) await Future<void>.delayed(requestGap);
       final id = missingIds[i];
       try {
-        final raw = await client.get('/match-details/v1/matches/$id');
+        final raw = await (inFlight[id] ??= client.get('/match-details/v1/matches/$id').whenComplete(() {
+          inFlight.remove(id);
+        }));
         if (raw is Map<String, dynamic>) {
           final line = parseMatch(raw, puuid);
           if (line != null) cachedLines[id] = line;

@@ -97,6 +97,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             ),
           )),
       const DropdownMenuItem<StatsRange>(
+        value: AllRange(),
+        child: Text('ALL MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
+      ),
+      const DropdownMenuItem<StatsRange>(
         value: RecentRange(20),
         child: Text('LAST 20 MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
       ),
@@ -183,7 +187,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             EmptyState(
               icon: Icons.bar_chart,
               title: 'NO MATCHES FOUND',
-              message: 'No matches found for ${query.queue.label} in the selected range.',
+              message: 'No ${query.queue.label} matches in this range. Riot only lists about the last 30 days of '
+                  'matches. The app keeps every match it loads, so older acts fill in if you open it at least monthly.',
             ),
           ],
         ),

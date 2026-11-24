@@ -168,6 +168,27 @@ void main() {
     expect((saved['history'] as Map).keys, unorderedEquals(['competitive', 'unrated']));
   });
 
+  test('matches Riot stops listing still count toward the act and all matches', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    String history(List<String> ids) => jsonEncode({
+          'Total': ids.length,
+          'History': [for (final id in ids) {'MatchID': id, 'GameStartTime': startMillis, 'QueueID': 'competitive'}],
+        });
+    http.routes['/match-history/v1/history/puuid-1'] = (200, history(['m-2', 'm-1']));
+    for (var i = 1; i <= 2; i++) {
+      http.routes['/match-details/v1/matches/m-$i'] = (200, jsonEncode(makeMatchDetails('m-$i', startMillis: startMillis)));
+    }
+    expect((await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI))))!.lines, hasLength(2));
+
+    now = now.add(const Duration(hours: 1));
+    http.routes['/match-history/v1/history/puuid-1'] = (200, history(['m-2']));
+    final act = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    final all = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, AllRange()));
+    expect(act!.lines.map((l) => l.matchId), ['m-2', 'm-1']);
+    expect(all!.lines.map((l) => l.matchId), ['m-2', 'm-1']);
+    expect(http.requests.where((r) => r.startsWith('/match-details/')), hasLength(2));
+  });
+
   test('second run makes zero match-details requests and zero history requests', () async {
     final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
     http.routes['/match-history/v1/history/puuid-1'] = (

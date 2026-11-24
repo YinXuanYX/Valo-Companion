@@ -44,6 +44,17 @@ final class RecentRange extends StatsRange {
   int get hashCode => count.hashCode;
 }
 
+/// Every match of the queue the app has stored, plus whatever Riot still lists (about the last 30 days).
+final class AllRange extends StatsRange {
+  const AllRange();
+
+  @override
+  bool operator ==(Object other) => other is AllRange;
+
+  @override
+  int get hashCode => (AllRange).hashCode;
+}
+
 /// Query key for stats providers.
 final class StatsQuery {
   const StatsQuery(this.queue, this.range);
