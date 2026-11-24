@@ -80,7 +80,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('stats_controller_test');
     now = DateTime.utc(2026, 11, 24);
     puuid = 'puuid-1';
-    StatsController.batchDelay = Duration.zero;
+    StatsController.requestGap = Duration.zero;
     http = FakeHttp({
       ...valapiRoutes(),
       '/api/token/v1': (200, jsonEncode({'entitlements_token': 'ENT'})),
@@ -88,7 +88,7 @@ void main() {
   });
 
   tearDown(() {
-    StatsController.batchDelay = const Duration(milliseconds: 150);
+    StatsController.requestGap = const Duration(seconds: 1);
     FakeHttp.closeAll();
     deleteTempDir(dir);
   });

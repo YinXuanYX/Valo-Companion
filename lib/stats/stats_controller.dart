@@ -53,7 +53,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
   static const cooldown = Duration(seconds: 30);
   static const historyMaxAge = Duration(minutes: 15);
   static const maxMatchesHardCap = 200;
-  static Duration batchDelay = const Duration(milliseconds: 150);
+  /// One match-details request per gap. 3 every 150 ms hit a 429 after about 60 requests on a real account.
+  static Duration requestGap = const Duration(seconds: 1);
 
   DateTime? _lastFetchedHistory;
   bool _forceHistoryRefetch = false;
@@ -190,24 +191,16 @@ class StatsController extends AsyncNotifier<StatsView?> {
     }
 
     Object? fetchError;
-    for (var i = 0; i < missingIds.length; i += 3) {
-      if (i > 0 && batchDelay > Duration.zero) {
-        await Future<void>.delayed(batchDelay);
-      }
-      final batch = missingIds.sublist(i, math.min(i + 3, missingIds.length));
+    for (var i = 0; i < missingIds.length; i++) {
+      if (i > 0 && requestGap > Duration.zero) await Future<void>.delayed(requestGap);
+      final id = missingIds[i];
       try {
-        final results = await Future.wait<Object?>(batch.map((id) => client.get('/match-details/v1/matches/$id')));
-        for (var j = 0; j < batch.length; j++) {
-          final id = batch[j];
-          final raw = results[j];
-          if (raw is Map<String, dynamic>) {
-            final line = parseMatch(raw, puuid);
-            if (line != null) {
-              cachedLines[id] = line;
-            }
-          }
+        final raw = await client.get('/match-details/v1/matches/$id');
+        if (raw is Map<String, dynamic>) {
+          final line = parseMatch(raw, puuid);
+          if (line != null) cachedLines[id] = line;
         }
-        loaded += batch.length;
+        loaded++;
         await _saveCache(puuid, cachedLines, cachedHistory);
         state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total));
       } catch (e) {

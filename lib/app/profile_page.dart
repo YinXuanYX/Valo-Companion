@@ -535,7 +535,7 @@ class _StatsPanel extends ConsumerWidget {
   Widget _buildContent(BuildContext context, StatsView view, String rangeLabel) {
     final t = Theme.of(context).textTheme;
 
-    if (view.loaded < view.total && view.lines.isEmpty) {
+    if (view.error == null && view.loaded < view.total && view.lines.isEmpty) {
       return SizedBox(
         height: 160,
         child: Center(
@@ -549,6 +549,10 @@ class _StatsPanel extends ConsumerWidget {
           ),
         ),
       );
+    }
+
+    if (view.lines.isEmpty && view.error != null) {
+      return EmptyState(icon: Icons.bar_chart, title: 'STATS UNAVAILABLE', message: describeError(view.error!));
     }
 
     if (view.lines.isEmpty) {
@@ -573,7 +577,12 @@ class _StatsPanel extends ConsumerWidget {
         ),
         if (view.loaded < view.total) ...[
           const SizedBox(height: 8),
-          Text('Loading ${view.loaded} / ${view.total} matches', style: t.bodySmall?.copyWith(color: Palette.muted)),
+          Text(
+            view.error == null
+                ? 'Loading ${view.loaded} / ${view.total} matches'
+                : '${view.lines.length} of ${view.total} matches. ${describeError(view.error!)}',
+            style: t.bodySmall?.copyWith(color: Palette.muted),
+          ),
         ],
         const SizedBox(height: 12),
         Center(child: StatsRadar(summary: summary)),
