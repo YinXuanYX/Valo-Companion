@@ -1,4 +1,5 @@
 import '../catalog/model.dart';
+import '../collection/history.dart';
 
 /// Plural names for the weapon filter chips.
 const categoryLabels = {
@@ -28,4 +29,10 @@ String clockTime(DateTime t) {
   final l = t.toLocal();
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(l.hour)}:${two(l.minute)}';
+}
+
+/// "3× · last 12 Nov". A Night Market still running counts as today.
+String sightingsLabel(Sightings s) {
+  final now = DateTime.now();
+  return '${s.total}× · last ${dayMonth(s.last.isAfter(now) ? now : s.last)}';
 }

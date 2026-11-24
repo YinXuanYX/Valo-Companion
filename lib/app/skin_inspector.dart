@@ -1,14 +1,20 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../catalog/model.dart';
+import '../collection/history.dart';
+import '../collection/wishlist.dart';
 import '../owned/model.dart';
 import 'images.dart';
+import 'labels.dart';
 import 'theme.dart';
 import 'ui.dart';
 
 /// Detail sheet for one skin: chroma swatches, upgrade levels and preview videos (PRD FR-1.5 / FR-4.4).
-/// With [owned], locked levels and variants are marked (PRD Feature 3 acceptance).
+/// With [owned], locked levels and variants are marked (PRD Feature 3 acceptance). A star adds it to the
+/// wishlist, and when signed in a line says how often it was in the shop.
 Future<void> showSkinInspector(BuildContext context, Skin skin, Catalog catalog, {int? priceVp, OwnedSkin? owned}) {
   return showModalBottomSheet<void>(
     context: context,
@@ -24,7 +30,7 @@ Future<void> showSkinInspector(BuildContext context, Skin skin, Catalog catalog,
   );
 }
 
-class _Inspector extends StatefulWidget {
+class _Inspector extends ConsumerStatefulWidget {
   const _Inspector({
     required this.skin,
     required this.catalog,
@@ -39,10 +45,10 @@ class _Inspector extends StatefulWidget {
   final ScrollController scroll;
 
   @override
-  State<_Inspector> createState() => _InspectorState();
+  ConsumerState<_Inspector> createState() => _InspectorState();
 }
 
-class _InspectorState extends State<_Inspector> {
+class _InspectorState extends ConsumerState<_Inspector> {
   int _chroma = 0;
   String? _video;
 
@@ -54,8 +60,21 @@ class _InspectorState extends State<_Inspector> {
     final color = tier == null ? Palette.muted : Color(tier.argb);
     final text = Theme.of(context).textTheme;
     final image = chroma?.render ?? chroma?.icon ?? skin.icon;
+    final starred = ref.watch(wishlistProvider).value?.contains(skin.id) ?? false;
+    final history = ref.watch(shopHistoryProvider).value;
+    final seen = history?.sightings(widget.catalog)[skin.id];
     return ListView(controller: widget.scroll, padding: const EdgeInsets.fromLTRB(20, 0, 20, 32), children: [
-      Text(skin.name.toUpperCase(), style: text.headlineMedium),
+      Row(children: [
+        Expanded(child: Text(skin.name.toUpperCase(), style: text.headlineMedium)),
+        IconButton(
+          tooltip: starred ? 'Remove from wishlist' : 'Add to wishlist',
+          icon: Icon(starred ? Icons.star : Icons.star_border, size: 28, color: starred ? Palette.red : Palette.muted),
+          onPressed: () {
+            HapticFeedback.selectionClick();
+            ref.read(wishlistProvider.notifier).toggle(skin.id).ignore();
+          },
+        ),
+      ]),
       const SizedBox(height: 6),
       Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         if (tier?.icon != null) SkinImage(tier!.icon, width: 18, height: 18),
@@ -63,6 +82,15 @@ class _InspectorState extends State<_Inspector> {
         Text(widget.catalog.weapons[skin.weapon]?.name.toUpperCase() ?? '', style: text.labelSmall),
         if (widget.priceVp case final vp?) CurrencyAmount(Currency.vp, vp, size: 14),
       ]),
+      if (history != null) ...[
+        const SizedBox(height: 6),
+        Text(
+          seen == null
+              ? 'Not seen in your shop yet'
+              : 'In your shop ${sightingsLabel(seen)}',
+          style: text.bodySmall,
+        ),
+      ],
       const SizedBox(height: 16),
       Container(
         height: 200,

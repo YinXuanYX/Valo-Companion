@@ -6,6 +6,8 @@ import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../catalog/query.dart';
+import '../collection/history.dart';
+import '../collection/wishlist.dart';
 import '../owned/model.dart';
 import '../owned/owned_controller.dart';
 import 'diag.dart';
@@ -13,6 +15,7 @@ import 'images.dart';
 import 'labels.dart';
 import 'skin_inspector.dart';
 import 'skin_row.dart';
+import 'theme.dart';
 import 'ui.dart';
 
 /// Every skin in the game, offline: search, weapon and tier filters, rarity or A–Z sort, and owned badges when
@@ -77,7 +80,9 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
     final ownedList = owned == null ? null : ownedSkins(owned, catalog);
     final ownedIds = ownedList?.map((o) => o.skin.id).toSet();
     final ownedBySkin = {for (final o in ownedList ?? const <OwnedSkin>[]) o.skin.id: o};
-    final skins = queryCatalog(catalog, _filter, ownedSkins: ownedIds);
+    final wishlist = ref.watch(wishlistProvider).value ?? const {};
+    final seen = ref.watch(shopHistoryProvider).value?.sightings(catalog) ?? const {};
+    final skins = queryCatalog(catalog, _filter, ownedSkins: ownedIds, wishlist: wishlist);
 
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
@@ -91,7 +96,8 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
           itemExtent: SkinRow.extent,
           delegate: SliverChildBuilderDelegate(
             childCount: skins.length,
-            (context, i) => _row(context, skins[i], catalog, ownedIds, ownedBySkin[skins[i].id]),
+            (context, i) => _row(context, skins[i], catalog, ownedIds, ownedBySkin[skins[i].id],
+                starred: wishlist.contains(skins[i].id), seen: seen[skins[i].id]?.total ?? 0),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -155,19 +161,37 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
             Text('$count', style: t.titleLarge),
             Text(count == 1 ? 'SKIN' : 'SKINS', style: t.labelSmall?.copyWith(fontSize: 9)),
           ]),
-          const Spacer(),
-          if (canFilterOwned)
-            SegmentedButton<OwnedFilter>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-              segments: const [
-                ButtonSegment(value: OwnedFilter.all, label: Text('ALL')),
-                ButtonSegment(value: OwnedFilter.owned, label: Text('OWNED')),
-                ButtonSegment(value: OwnedFilter.unowned, label: Text('NEW')),
-              ],
-              selected: {_filter.owned},
-              onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
+          const SizedBox(width: 8),
+          // Scrolls instead of overflowing on narrow phones; right-aligned like the old Spacer.
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: Row(children: [
+                FilterChip(
+                  avatar: Icon(Icons.star, size: 16, color: _filter.wishlistOnly ? Colors.white : Palette.red),
+                  label: const Text('Wishlist'),
+                  visualDensity: VisualDensity.compact,
+                  selected: _filter.wishlistOnly,
+                  onSelected: (on) => _set(_filter.copyWith(wishlistOnly: on)),
+                ),
+                if (canFilterOwned) ...[
+                  const SizedBox(width: 6),
+                  SegmentedButton<OwnedFilter>(
+                    showSelectedIcon: false,
+                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                    segments: const [
+                      ButtonSegment(value: OwnedFilter.all, label: Text('ALL')),
+                      ButtonSegment(value: OwnedFilter.owned, label: Text('OWNED')),
+                      ButtonSegment(value: OwnedFilter.unowned, label: Text('NEW')),
+                    ],
+                    selected: {_filter.owned},
+                    onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
+                  ),
+                ],
+              ]),
             ),
+          ),
           PopupMenuButton<CatalogSort>(
             tooltip: 'Sort',
             icon: const Icon(Icons.sort),
@@ -189,11 +213,14 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         child: Row(children: [for (final c in chips) Padding(padding: const EdgeInsets.only(right: 6), child: c)]),
       );
 
-  Widget _row(BuildContext context, Skin s, Catalog catalog, Set<SkinId>? ownedIds, OwnedSkin? owned) {
+  Widget _row(BuildContext context, Skin s, Catalog catalog, Set<SkinId>? ownedIds, OwnedSkin? owned,
+      {required bool starred, required int seen}) {
     return SkinRow(
       skin: s,
-      detail: '${catalog.weapons[s.weapon]?.name ?? ''} · ${s.tier?.name ?? 'Standard'}',
+      detail: [catalog.weapons[s.weapon]?.name ?? '', s.tier?.name ?? 'Standard', if (seen > 0) 'seen $seen×'].join(' · '),
       owned: ownedIds?.contains(s.id) ?? false,
+      starred: starred,
+      onStar: () => ref.read(wishlistProvider.notifier).toggle(s.id).ignore(),
       onTap: () => showSkinInspector(context, s, catalog, owned: owned),
     );
   }

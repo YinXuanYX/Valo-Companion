@@ -145,7 +145,7 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
             detail: [
               catalog.weapons[s.weapon]?.name ?? '',
               s.tier?.name ?? 'Standard',
-              if (history != null) _seenLabel(seen[s.id]),
+              if (history != null) seen[s.id] == null ? 'Not seen yet' : 'Seen ${sightingsLabel(seen[s.id]!)}',
             ].join(' · '),
             badge: switch (hitBySkin[s.id]?.store) {
               StoreKind.daily => const Tag('IN SHOP', color: Palette.red),
@@ -158,12 +158,6 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
           ),
         ),
     ];
-  }
-
-  static String _seenLabel(Sightings? s) {
-    if (s == null) return 'Not seen yet';
-    final last = s.last.isAfter(DateTime.now()) ? DateTime.now() : s.last;
-    return 'Seen ${s.total}× · last ${dayMonth(last)}';
   }
 
   void _unstar(BuildContext context, Skin s) {

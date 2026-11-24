@@ -43,6 +43,14 @@ void main() {
     expect(names(CatalogFilter(tierRanks: {deluxe}, category: WeaponCategory.heavy)), ['Altitude Odin']);
   });
 
+  test('the wishlist filter keeps only starred skins, signed in or not', () {
+    final starred = {named(c, 'Altitude Odin').id, named(c, 'RGX 11z Pro Blade').id};
+    expect(queryCatalog(c, const CatalogFilter(wishlistOnly: true), wishlist: starred).map((s) => s.name),
+        ['RGX 11z Pro Blade', 'Altitude Odin']);
+    expect(queryCatalog(c, const CatalogFilter(wishlistOnly: true)), isEmpty);
+    expect(queryCatalog(c, const CatalogFilter(), wishlist: starred), hasLength(5));
+  });
+
   test('owned / unowned filters apply only when signed in', () {
     final owned = {named(c, 'Altitude Odin').id, named(c, 'RGX 11z Pro Vandal').id};
     expect(names(const CatalogFilter(owned: OwnedFilter.owned), owned: owned), ['RGX 11z Pro Vandal', 'Altitude Odin']);

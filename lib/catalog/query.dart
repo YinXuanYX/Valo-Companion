@@ -12,6 +12,7 @@ final class CatalogFilter {
     this.tierRanks = const {},
     this.includeStandard = false,
     this.owned = OwnedFilter.all,
+    this.wishlistOnly = false,
     this.sort = CatalogSort.rarityHighFirst,
   });
 
@@ -24,6 +25,7 @@ final class CatalogFilter {
   /// The 21 untiered weapon defaults ("Standard Vandal"); hidden unless asked for.
   final bool includeStandard;
   final OwnedFilter owned;
+  final bool wishlistOnly;
   final CatalogSort sort;
 
   CatalogFilter copyWith({
@@ -32,6 +34,7 @@ final class CatalogFilter {
     Set<int>? tierRanks,
     bool? includeStandard,
     OwnedFilter? owned,
+    bool? wishlistOnly,
     CatalogSort? sort,
   }) =>
       CatalogFilter(
@@ -40,14 +43,15 @@ final class CatalogFilter {
         tierRanks: tierRanks ?? this.tierRanks,
         includeStandard: includeStandard ?? this.includeStandard,
         owned: owned ?? this.owned,
+        wishlistOnly: wishlistOnly ?? this.wishlistOnly,
         sort: sort ?? this.sort,
       );
 }
 
 /// The skins to show. "Random Favorite Skin" placeholders never appear. [ownedSkins] is null when signed out,
-/// in which case the owned filter is ignored. Search matches skin or weapon name, ignoring case; skin names carry
+/// in which case the owned filter is ignored. [wishlist] is the starred skins. Search matches skin or weapon name, ignoring case; skin names carry
 /// their bundle/theme ("RGX", "Kuronami", "Prime").
-List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSkins}) {
+List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSkins, Set<SkinId> wishlist = const {}}) {
   final needle = f.search.trim().toLowerCase();
   final rows = <Skin>[];
   for (final s in catalog.skins.values) {
@@ -58,6 +62,7 @@ List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSki
     if (f.tierRanks.isNotEmpty && (s.tier == null || !f.tierRanks.contains(s.tier!.rank))) {
       if (!(s.kind == SkinKind.standard && f.includeStandard)) continue;
     }
+    if (f.wishlistOnly && !wishlist.contains(s.id)) continue;
     if (ownedSkins != null) {
       final isOwned = ownedSkins.contains(s.id);
       if (f.owned == OwnedFilter.owned && !isOwned) continue;

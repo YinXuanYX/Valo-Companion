@@ -116,4 +116,32 @@ void main() {
     expect(find.text('1 SKIN'), findsOneWidget);
     expect(find.textContaining('Prices unavailable'), findsOneWidget);
   });
+
+  testWidgets('tapping a star in Catalog adds the skin to the Collection wishlist', (tester) async {
+    await tester.pumpWidget(appScope(
+      overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
+        catalogProvider.overrideWith(() => _Catalog(catalog)),
+        shopProvider.overrideWith(_NoShop.new),
+      ],
+      child: const ValoApp(),
+    ));
+    await tester.pump(); // the catalog is in, so every tab now reads its local files
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
+
+    await tester.tap(find.text('CATALOG'));
+    await tester.pump(const Duration(seconds: 1));
+    final firstRow = find.text('RGX 11z Pro Blade').hitTestable(); // highest rarity sorts first
+    expect(firstRow, findsOneWidget);
+    await tester.tap(find.byTooltip('Add to wishlist').hitTestable().first);
+    await tester.pump();
+    expect(find.byTooltip('Remove from wishlist').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('COLLECTION'));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('RGX 11z Pro Blade').hitTestable(), findsOneWidget);
+    expect(find.text('Tap the star on any skin in Catalog to add it here.').hitTestable(), findsNothing);
+  });
 }
