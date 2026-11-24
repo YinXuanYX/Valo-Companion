@@ -6,7 +6,8 @@ enum AccountCache {
   loadout('loadout.json'),
   owned('owned.json'),
   profile('profile.json'),
-  reveals('reveals.json');
+  reveals('reveals.json'),
+  matches('matches.json');
 
   const AccountCache(this.file);
   final String file;

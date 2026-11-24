@@ -1,0 +1,277 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:valo_companion/auth/auth_controller.dart';
+import 'package:valo_companion/auth/model.dart';
+import 'package:valo_companion/catalog/model.dart';
+import 'package:valo_companion/catalog/providers.dart';
+import 'package:valo_companion/catalog/store.dart';
+import 'package:valo_companion/common/account_cache.dart';
+import 'package:valo_companion/common/json_cache.dart';
+import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/riot/errors.dart';
+import 'package:valo_companion/stats/model.dart';
+import 'package:valo_companion/stats/stats_controller.dart';
+
+import '../catalog/parse_test.dart' show fixtureData, parse;
+import '../support/fake_http.dart';
+import '../support/temp_dir.dart';
+
+const actVI = 'd816f426-48ea-f052-117f-9697a155b319'; // 2026-10-14 .. 2027-01-06
+
+class _FakeCatalogNotifier extends CatalogNotifier {
+  _FakeCatalogNotifier(this._catalog);
+  final Catalog _catalog;
+
+  @override
+  Future<Catalog> build() async => _catalog;
+}
+
+Map<String, dynamic> makeMatchDetails(String matchId, {int startMillis = 1732410000000}) => {
+      'matchInfo': {
+        'matchId': matchId,
+        'mapId': '/Game/Maps/Ascent/Ascent',
+        'gameStartMillis': startMillis,
+        'queueID': 'competitive',
+        'seasonId': actVI,
+      },
+      'players': [
+        {
+          'subject': 'puuid-1',
+          'teamId': 'Blue',
+          'characterId': 'add6443a-41bd-e414-f6ad-e58d267f4e95',
+          'stats': {'score': 200, 'roundsPlayed': 2, 'kills': 2, 'deaths': 1, 'assists': 0},
+        }
+      ],
+      'teams': [
+        {'teamId': 'Blue', 'won': true, 'roundsWon': 2},
+      ],
+      'roundResults': <Map<String, dynamic>>[],
+    };
+
+Future<StatsView?> fetchStats(ProviderContainer c, StatsQuery query) async {
+  final completer = Completer<StatsView?>();
+  final sub = c.listen<AsyncValue<StatsView?>>(statsProvider(query), (prev, next) {
+    if (next case AsyncData(value: final view?)) {
+      if (view.loaded == view.total || view.error != null) {
+        if (!completer.isCompleted) completer.complete(view);
+      }
+    } else if (next is AsyncError) {
+      if (!completer.isCompleted) completer.completeError(next.error!, next.stackTrace);
+    }
+  }, fireImmediately: true);
+  try {
+    return await completer.future;
+  } finally {
+    sub.close();
+  }
+}
+
+void main() {
+  late Directory dir;
+  late DateTime now;
+  late FakeHttp http;
+  var puuid = 'puuid-1';
+
+  setUp(() {
+    dir = Directory.systemTemp.createTempSync('stats_controller_test');
+    now = DateTime.utc(2026, 11, 24);
+    puuid = 'puuid-1';
+    StatsController.batchDelay = Duration.zero;
+    http = FakeHttp({
+      ...valapiRoutes(),
+      '/api/token/v1': (200, jsonEncode({'entitlements_token': 'ENT'})),
+    });
+  });
+
+  tearDown(() {
+    StatsController.batchDelay = const Duration(milliseconds: 150);
+    FakeHttp.closeAll();
+    deleteTempDir(dir);
+  });
+
+  ProviderContainer app() {
+    final account = File('${dir.path}/account.json')
+      ..writeAsStringSync(jsonEncode(Account(puuid: Puuid(puuid), shard: Shard.ap, gameName: 'P', tagLine: 'T').toJson()));
+    final catalog = parse(fixtureData());
+    final c = ProviderContainer(overrides: [
+      filesDirProvider.overrideWithValue(dir.path),
+      dioProvider.overrideWithValue(http.dio()),
+      catalogStoreProvider.overrideWithValue(CatalogStore(Directory('${dir.path}/catalog'), http.dio())),
+      catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+      accountFileProvider.overrideWithValue(account),
+      reauthProvider.overrideWithValue(() async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1)))),
+      clearCookiesProvider.overrideWithValue(() async {}),
+      clockProvider.overrideWithValue(() => now),
+    ]);
+    addTearDown(c.dispose);
+    return c;
+  }
+
+  test('act-boundary paging stops when a match falls before the act start', () async {
+    final insideAct = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    final beforeAct = DateTime.utc(2026, 9, 1).millisecondsSinceEpoch;
+
+    // Page 0 returns 20 items: 19 inside act, 20th before act
+    final historyPage0 = [
+      for (var i = 0; i < 19; i++) {'MatchID': 'm-$i', 'GameStartTime': insideAct, 'QueueID': 'competitive'},
+      {'MatchID': 'm-19', 'GameStartTime': beforeAct, 'QueueID': 'competitive'},
+    ];
+
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({'Total': 100, 'History': historyPage0}),
+    );
+
+    for (var i = 0; i < 19; i++) {
+      http.routes['/match-details/v1/matches/m-$i'] = (200, jsonEncode(makeMatchDetails('m-$i', startMillis: insideAct)));
+    }
+
+    final c = app();
+    final query = StatsQuery(StatsQueue.competitive, const ActRange(actVI));
+    final view = await fetchStats(c, query);
+    expect(view, isNotNull);
+    expect(view!.lines, hasLength(19));
+    expect(view.total, 19);
+
+    // Assert only 1 request was made to history (no paging to startIndex=20)
+    final historyCalls = http.requests.where((r) => r.startsWith('/match-history/v1/history/')).length;
+    expect(historyCalls, 1);
+  });
+
+  test('second run makes zero match-details requests and zero history requests', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 2,
+        'History': [
+          {'MatchID': 'm-1', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+          {'MatchID': 'm-2', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+    http.routes['/match-details/v1/matches/m-1'] = (200, jsonEncode(makeMatchDetails('m-1', startMillis: startMillis)));
+    http.routes['/match-details/v1/matches/m-2'] = (200, jsonEncode(makeMatchDetails('m-2', startMillis: startMillis)));
+
+    final query = const StatsQuery(StatsQueue.competitive, RecentRange(2));
+
+    // First run
+    final c1 = app();
+    final view1 = await fetchStats(c1, query);
+    expect(view1!.lines, hasLength(2));
+
+    final matchDetailsCalls1 = http.requests.where((r) => r.startsWith('/match-details/v1/matches/')).length;
+    expect(matchDetailsCalls1, 2);
+
+    // Second run (fresh container reading the cached file)
+    final c2 = app();
+    final view2 = await fetchStats(c2, query);
+    expect(view2!.lines, hasLength(2));
+
+    final matchDetailsCalls2 = http.requests.where((r) => r.startsWith('/match-details/v1/matches/')).length;
+    expect(matchDetailsCalls2, 2); // No new match-details requests
+
+    final historyCalls = http.requests.where((r) => r.startsWith('/match-history/v1/history/')).length;
+    expect(historyCalls, 1); // No new history requests within 15 mins
+  });
+
+  test('429 midway returns partial lines with error, and a rerun fetches only the rest', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 4,
+        'History': [
+          for (var i = 1; i <= 4; i++) {'MatchID': 'm-$i', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+
+    // Batch 1 (m-1, m-2, m-3) succeeds
+    http.routes['/match-details/v1/matches/m-1'] = (200, jsonEncode(makeMatchDetails('m-1', startMillis: startMillis)));
+    http.routes['/match-details/v1/matches/m-2'] = (200, jsonEncode(makeMatchDetails('m-2', startMillis: startMillis)));
+    http.routes['/match-details/v1/matches/m-3'] = (200, jsonEncode(makeMatchDetails('m-3', startMillis: startMillis)));
+    // Batch 2 (m-4) hits 429
+    http.routes['/match-details/v1/matches/m-4'] = (429, 'Rate limited');
+
+    final query = const StatsQuery(StatsQueue.competitive, RecentRange(4));
+
+    final c1 = app();
+    final view1 = await fetchStats(c1, query);
+    expect(view1, isNotNull);
+    expect(view1!.lines, hasLength(3));
+    expect(view1.loaded, 3);
+    expect(view1.total, 4);
+    expect(view1.error, isA<RiotRateLimited>());
+
+    // Now m-4 recovers
+    http.routes['/match-details/v1/matches/m-4'] = (200, jsonEncode(makeMatchDetails('m-4', startMillis: startMillis)));
+
+    // Rerun query: only m-4 should be requested
+    final c2 = app();
+    final view2 = await fetchStats(c2, query);
+    expect(view2, isNotNull);
+    expect(view2!.lines, hasLength(4));
+    expect(view2.loaded, 4);
+    expect(view2.total, 4);
+    expect(view2.error, isNull);
+
+    // m-1, m-2, m-3 were requested once; m-4 was requested twice (1 failing + 1 success) = 5 total
+    final m1Calls = http.requests.where((r) => r == '/match-details/v1/matches/m-1').length;
+    expect(m1Calls, 1);
+  });
+
+  test("another account's cache file is ignored", () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    final file = File('${dir.path}/${AccountCache.matches.file}');
+    final otherEntry = CacheEntry(
+      owner: 'other-puuid',
+      fetchedAt: now,
+      expiresAt: now.add(const Duration(days: 30)),
+      data: {
+        'lines': {'other-1': makeMatchDetails('other-1')},
+        'history': {
+          'competitive': {
+            'fetchedAt': now.toIso8601String(),
+            'ids': ['other-1'],
+            'starts': [startMillis],
+          }
+        },
+      },
+    );
+    await JsonCache(file).write(otherEntry);
+
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-mine', 'GameStartTime': startMillis, 'QueueID': 'competitive'}
+        ],
+      }),
+    );
+    http.routes['/match-details/v1/matches/m-mine'] = (200, jsonEncode(makeMatchDetails('m-mine', startMillis: startMillis)));
+
+    final c = app();
+    final query = const StatsQuery(StatsQueue.competitive, RecentRange(1));
+    final view = await fetchStats(c, query);
+
+    expect(view!.lines, hasLength(1));
+    expect(view.lines.first.matchId, 'm-mine');
+  });
+
+  test('sign-out deletes matches.json', () async {
+    final file = File('${dir.path}/${AccountCache.matches.file}');
+    file.writeAsStringSync('{}');
+    expect(file.existsSync(), isTrue);
+
+    final c = app();
+    await c.read(authProvider.notifier).signOut();
+
+    expect(file.existsSync(), isFalse);
+  });
+}
