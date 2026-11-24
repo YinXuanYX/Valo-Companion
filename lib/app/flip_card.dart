@@ -9,7 +9,7 @@ import 'ui.dart';
 
 const _cardShape = CutCornerBorder(cut: 14);
 
-/// A shop card that starts face down and turns over in 3D, then flashes [glow] (the skin's tier colour).
+/// A shop card that starts face down in the skin's tier [color], turns over in 3D, then flashes that colour.
 ///
 /// It is controlled: the parent owns [revealed]. A tap on the back calls [onReveal] and flips at once; when
 /// [revealed] turns true without a tap ("Reveal all"), the card flips after [batchIndex] × a short stagger.
@@ -19,8 +19,7 @@ class FlipCard extends StatefulWidget {
     required this.revealed,
     required this.onReveal,
     required this.front,
-    required this.accent,
-    required this.glow,
+    required this.color,
     this.onTapFront,
     this.batchIndex = 0,
   });
@@ -29,10 +28,7 @@ class FlipCard extends StatefulWidget {
   final VoidCallback onReveal;
   final VoidCallback? onTapFront;
   final Widget front;
-
-  /// The back's colour: red for the daily shop, violet for the Night Market.
-  final Color accent;
-  final Color glow;
+  final Color color;
   final int batchIndex;
 
   static const hint = 'TAP TO REVEAL';
@@ -91,7 +87,7 @@ class _FlipCardState extends State<FlipCard> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final back = RepaintBoundary(child: _CardBack(accent: widget.accent, idle: _idle));
+    final back = RepaintBoundary(child: _CardBack(accent: widget.color, idle: _idle));
     return Pressable(
       onTap: () {
         if (_flip.value == 1) return widget.onTapFront?.call();
@@ -126,7 +122,7 @@ class _FlipCardState extends State<FlipCard> with TickerProviderStateMixin {
                 shape: _cardShape,
                 shadows: [
                   if (glow > 0)
-                    BoxShadow(color: widget.glow.withValues(alpha: 0.75 * glow), blurRadius: 30 * glow, spreadRadius: 2 * glow),
+                    BoxShadow(color: widget.color.withValues(alpha: 0.75 * glow), blurRadius: 30 * glow, spreadRadius: 2 * glow),
                 ],
               ),
               child: face,

@@ -138,8 +138,7 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         key: ValueKey(key),
         revealed: revealed,
         batchIndex: i,
-        accent: Palette.red,
-        glow: tierColor(skin),
+        color: tierColor(skin, fallback: Palette.red),
         onReveal: () => ref.read(revealsProvider.notifier).reveal([key], widget.shop.dailyExpiresAt),
         onTapFront: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
         front: skinFront(skin, price: VpPrice(price: offer.vp)),
@@ -160,7 +159,7 @@ Widget _cardGrid(List<Widget> cards) => GridView.count(
       children: cards,
     );
 
-Color tierColor(Skin? skin) => skin?.tier == null ? Palette.muted : Color(skin!.tier!.argb);
+Color tierColor(Skin? skin, {Color fallback = Palette.muted}) => skin?.tier == null ? fallback : Color(skin!.tier!.argb);
 
 /// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
 Widget skinFront(Skin? skin, {required Widget price, Widget? badge}) => CardFront(
@@ -210,8 +209,7 @@ class NightMarketSection extends ConsumerWidget {
                 key: ValueKey(key),
                 revealed: revealed(o),
                 batchIndex: i,
-                accent: Palette.night,
-                glow: tierColor(skin),
+                color: tierColor(skin, fallback: Palette.night),
                 onReveal: () => ref.read(revealsProvider.notifier).reveal([key], market.expiresAt),
                 onTapFront: skin == null || catalog == null
                     ? null
