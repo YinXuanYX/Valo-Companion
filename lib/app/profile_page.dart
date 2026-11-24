@@ -63,6 +63,7 @@ class ProfilePage extends ConsumerWidget {
               then: () async {
                 await ref.read(walletProvider.notifier).refresh();
                 await ref.read(loadoutProvider.notifier).refresh();
+                if (catalog != null) await ref.read(statsProvider(defaultStatsQuery(catalog, DateTime.now())).notifier).refresh();
               },
             ),
             child: CustomScrollView(slivers: [

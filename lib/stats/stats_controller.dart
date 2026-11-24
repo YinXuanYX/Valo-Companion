@@ -54,7 +54,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
   final StatsQuery query;
 
   static const cooldown = Duration(seconds: 30);
-  static const historyMaxAge = Duration(minutes: 15);
+  /// New matches only appear after playing, and pull-to-refresh on Profile or Stats refetches at once.
+  static const historyMaxAge = Duration(hours: 6);
   static const maxMatchesHardCap = 200;
   /// One match-details request per gap. 3 every 150 ms hit a 429 after about 60 requests on a real account.
   static Duration requestGap = const Duration(seconds: 1);

@@ -180,7 +180,7 @@ void main() {
     }
     expect((await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI))))!.lines, hasLength(2));
 
-    now = now.add(const Duration(hours: 1));
+    now = now.add(const Duration(hours: 7));
     http.routes['/match-history/v1/history/puuid-1'] = (200, history(['m-2']));
     final act = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
     final all = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, AllRange()));
@@ -223,7 +223,7 @@ void main() {
     expect(matchDetailsCalls2, 2); // No new match-details requests
 
     final historyCalls = http.requests.where((r) => r.startsWith('/match-history/v1/history/')).length;
-    expect(historyCalls, 1); // No new history requests within 15 mins
+    expect(historyCalls, 1); // No new history requests within 6 hours
   });
 
   test('429 midway returns partial lines with error, and a rerun fetches only the rest', () async {
