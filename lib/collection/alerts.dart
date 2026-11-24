@@ -123,6 +123,9 @@ class AlertsController extends AsyncNotifier<AlertsState> {
   }
 }
 
+/// Whether Android lets the app notify. Re-read when the app resumes: the user may have changed it in settings.
+final notificationsAllowedProvider = FutureProvider<bool>((ref) => notificationsAllowed());
+
 /// Foreground only: while alerts are on, keeps the background check booked for just after the loaded shop's
 /// reset. Booking replaces the one pending job, so running again is harmless.
 final alertScheduleProvider = Provider<void>((ref) {

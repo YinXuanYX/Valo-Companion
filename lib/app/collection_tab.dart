@@ -47,6 +47,7 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
     _life = AppLifecycleListener(onResume: () {
       ref.invalidate(alertsProvider);
       ref.invalidate(shopHistoryProvider);
+      ref.invalidate(notificationsAllowedProvider);
     });
   }
 
@@ -452,6 +453,16 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
           Text('Sign in to turn alerts on.', style: t.bodySmall?.copyWith(color: Palette.bone)),
         ],
         if (on) ...[
+          if (ref.watch(notificationsAllowedProvider).value == false) ...[
+            const SizedBox(height: 10),
+            Text("Notifications are off for Valo Companion, so alerts can't show.",
+                style: t.bodySmall?.copyWith(color: Palette.red)),
+            TextButton(
+              onPressed: () => openAppSettings(),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+              child: const Text('NOTIFICATION SETTINGS'),
+            ),
+          ],
           if (status.isNotEmpty) ...[
             const SizedBox(height: 10),
             for (final line in status) Text(line, style: t.bodySmall?.copyWith(color: Palette.bone)),
