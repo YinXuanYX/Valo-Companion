@@ -162,7 +162,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
             Text(count == 1 ? 'SKIN' : 'SKINS', style: t.labelSmall?.copyWith(fontSize: 9)),
           ]),
           const SizedBox(width: 8),
-          // Scrolls instead of overflowing on narrow phones; right-aligned like the old Spacer.
+          // Scrolls rather than overflows on narrow phones.
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,

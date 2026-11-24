@@ -96,18 +96,16 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
     if (catalog == null) return const _Panel(child: _Loading());
     final owned = ref.watch(ownedProvider);
     final prices = ref.watch(pricesProvider);
+    final p = prices.value;
+    final skins = switch (owned.value) { final o? => ownedSkins(o, catalog), null => null };
     return switch (owned) {
-      AsyncData(value: final o?) => () {
-          final skins = ownedSkins(o, catalog);
-          final p = prices.value;
-          return _ValuePanel(
-            ownedCount: skins.length,
-            value: p == null || p.isEmpty ? null : collectionValue(skins, p, catalog),
-            pricesLoading: prices.isLoading && p == null,
-            allWeapons: _allWeapons,
-            onToggleWeapons: () => setState(() => _allWeapons = !_allWeapons),
-          );
-        }(),
+      AsyncData() when skins != null => _ValuePanel(
+          ownedCount: skins.length,
+          value: p == null || p.isEmpty ? null : collectionValue(skins, p, catalog),
+          pricesLoading: prices.isLoading && p == null,
+          allWeapons: _allWeapons,
+          onToggleWeapons: () => setState(() => _allWeapons = !_allWeapons),
+        ),
       AsyncError(:final error) => _Panel(child: Text(describeError(error), style: Theme.of(context).textTheme.bodyMedium)),
       _ => const _Panel(child: SizedBox(height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 3)))),
     };
