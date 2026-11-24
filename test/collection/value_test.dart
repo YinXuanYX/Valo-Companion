@@ -48,6 +48,14 @@ void main() {
           {'ItemTypeID': ItemKind.skin.typeId, 'ItemID': 'kc-skin', 'Quantity': 1},
         ],
       },
+      {
+        'OfferID': 'set',
+        'Cost': {vpCurrency: 7100},
+        'Rewards': [
+          {'ItemTypeID': ItemKind.skin.typeId, 'ItemID': 'set-skin-a', 'Quantity': 1},
+          {'ItemTypeID': ItemKind.skin.typeId, 'ItemID': 'set-skin-b', 'Quantity': 1},
+        ],
+      },
     ]));
     expect(prices, {base(rgx): 2175, base(odin): 1275});
   });
@@ -69,11 +77,10 @@ void main() {
     expect([for (final t in v.byTier) (t.tier?.name, t.count, t.vp)], [
       ('Exclusive', 2, 6525),
       ('Deluxe', 1, 1275),
-      ('Select', 1, 0),
     ]);
     expect([for (final w in v.byWeapon) (w.weapon.name, w.count, w.vp)], [
       ('Melee', 1, 4350),
-      ('Vandal', 2, 2175),
+      ('Vandal', 1, 2175),
       ('Odin', 1, 1275),
     ]);
   });

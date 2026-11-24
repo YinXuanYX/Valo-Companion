@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../catalog/model.dart';
 import '../common/account_cache.dart';
+import '../common/diag_log.dart';
 import '../owned/model.dart';
 import '../riot/cached_resource.dart';
 import '../riot/client.dart';
@@ -19,10 +20,10 @@ Prices parseOffers(Object? json) {
   if (offers is! List) return const {};
   return {
     for (final o in offers)
-      if (o is Map && o['Cost'] is Map && (o['Cost'] as Map)[vpCurrency] is num && o['Rewards'] is List)
-        for (final r in o['Rewards'] as List)
-          if (r is Map && r['ItemTypeID'] == ItemKind.skin.typeId && r['ItemID'] is String)
-            SkinLevelId(r['ItemID'] as String): ((o['Cost'] as Map)[vpCurrency] as num).toInt(),
+      // A multi-item offer's cost is for the whole set, so it prices no single skin.
+      if (o is Map && o['Cost'] is Map && (o['Cost'] as Map)[vpCurrency] is num)
+        if (o['Rewards'] case [final Map<Object?, Object?> r] when r['ItemTypeID'] == ItemKind.skin.typeId && r['ItemID'] is String)
+          SkinLevelId(r['ItemID'] as String): ((o['Cost'] as Map)[vpCurrency] as num).toInt(),
   };
 }
 
@@ -36,7 +37,11 @@ class PricesController extends CachedResource<Prices> {
   String get cacheName => AccountCache.offers.file;
 
   @override
-  Future<Object?> fetchRaw(RiotClient client) => client.get('/store/v1/offers/');
+  Future<Object?> fetchRaw(RiotClient client) async {
+    // DIAG probe: saves owned contracts so battle pass purchases can be counted once the shape is known.
+    if (diagLogEnabled) await client.get('/store/v1/entitlements/{puuid}/f85cb6f7-33e5-4dc8-b609-ec7212301948').catchError((Object _) => null);
+    return client.get('/store/v1/offers/');
+  }
 
   @override
   Prices parse(Object? raw, DateTime fetchedAt) => parseOffers(raw);
@@ -60,10 +65,10 @@ final class CollectionValue {
   /// Owned skins with no VP offer: battle pass, agent contract and event rewards.
   final int unpricedCount;
 
-  /// Highest tier first; untiered skins last. Counts include unpriced skins.
+  /// Highest tier first; untiered skins last. Priced skins only.
   final List<({Tier? tier, int count, int vp})> byTier;
 
-  /// Highest VP first.
+  /// Highest VP first. Priced skins only.
   final List<({Weapon weapon, int count, int vp})> byWeapon;
 }
 
@@ -74,12 +79,11 @@ CollectionValue collectionValue(List<OwnedSkin> owned, Prices prices, Catalog c)
   final weapons = <WeaponId, ({Weapon weapon, int count, int vp})>{};
   for (final o in owned) {
     final skin = o.skin;
-    final price = prices[skin.levels.firstOrNull?.id];
-    if (price != null) {
-      priced++;
-      total += price;
-    }
-    final vp = price ?? 0;
+    // Battle pass, contract and event skins have no store price, so they add nothing and aren't listed.
+    final vp = prices[skin.levels.firstOrNull?.id];
+    if (vp == null) continue;
+    priced++;
+    total += vp;
     final rank = skin.tier?.rank ?? -1;
     final t = tiers[rank];
     tiers[rank] = (tier: skin.tier, count: (t?.count ?? 0) + 1, vp: (t?.vp ?? 0) + vp);

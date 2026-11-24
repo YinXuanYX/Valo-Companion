@@ -103,7 +103,7 @@ void main() {
       pricesProvider.overrideWith(() => _Prices({rgx.levels.first.id: 2175, odin.levels.first.id: 1275})),
     ]);
     expect(find.text('3,450'), findsOneWidget);
-    expect(find.text('3 skins · 1 not sold for VP'), findsOneWidget);
+    expect(find.text('2 skins · 1 battle pass or reward skin not counted'), findsOneWidget);
     expect(find.text('EXCLUSIVE'), findsOneWidget);
     expect(find.text('VANDAL'), findsOneWidget);
   });

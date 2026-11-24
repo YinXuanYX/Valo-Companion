@@ -292,7 +292,13 @@ class _ValuePanel extends StatelessWidget {
             child: CurrencyAmount(Currency.vp, v.totalVp, size: 40, animate: true, style: t.displaySmall),
           ),
           const SizedBox(height: 6),
-          Text([skins, if (v.unpricedCount > 0) '${v.unpricedCount} not sold for VP'].join(' · '), style: t.bodySmall),
+          Text(
+            [
+              '${v.pricedCount} ${v.pricedCount == 1 ? 'skin' : 'skins'}',
+              if (v.unpricedCount > 0) '${v.unpricedCount} battle pass or reward ${v.unpricedCount == 1 ? 'skin' : 'skins'} not counted',
+            ].join(' · '),
+            style: t.bodySmall,
+          ),
           const SizedBox(height: 18),
           Text('BY TIER', style: t.labelSmall),
           const SizedBox(height: 4),
