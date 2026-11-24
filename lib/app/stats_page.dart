@@ -89,6 +89,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     final currentActId = catalog?.actAt(DateTime.now())?.id;
 
     final rangeItems = <DropdownMenuItem<StatsRange>>[
+      const DropdownMenuItem<StatsRange>(
+        value: AllRange(),
+        child: Text('ALL SAVED MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
+      ),
+      const DropdownMenuItem<StatsRange>(
+        value: RecentRange(20),
+        child: Text('LAST 20 MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
+      ),
       ...acts.map((act) => DropdownMenuItem<StatsRange>(
             value: ActRange(act.id),
             child: Text(
@@ -96,14 +104,6 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               style: const TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13),
             ),
           )),
-      const DropdownMenuItem<StatsRange>(
-        value: AllRange(),
-        child: Text('ALL MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
-      ),
-      const DropdownMenuItem<StatsRange>(
-        value: RecentRange(20),
-        child: Text('LAST 20 MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1, fontSize: 13)),
-      ),
     ];
 
     // Ensure range is present in items to prevent DropdownButton assertion
@@ -165,6 +165,27 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                     if (val != null) setState(() => _selectedRange = val);
                   },
                 ),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'About saved matches',
+            icon: const Icon(Icons.info_outline, size: 15, color: Palette.muted),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (context) => AlertDialog(
+                backgroundColor: Palette.panelHigh,
+                title: const Text('SAVED MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1.5)),
+                content: const Text(
+                  'Riot only lists about the last 30 days of matches. The app saves every match it loads on this '
+                  'phone, so older acts and ALL SAVED MATCHES keep growing as long as you open it at least once a '
+                  'month. Signing out deletes the saved matches.',
+                  style: TextStyle(fontFamily: body, color: Palette.bone, height: 1.4),
+                ),
+                actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('GOT IT'))],
               ),
             ),
           ),
