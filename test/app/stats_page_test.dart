@@ -191,4 +191,62 @@ void main() {
     expect(find.textContaining('Showing partial data (1/2 matches loaded)'), findsOneWidget);
     expect(find.byType(StatsRadar), findsOneWidget);
   });
+
+  testWidgets('range menu lists ALL SAVED MATCHES and LAST 20 MATCHES at top, and info dialog explains saved matches', (tester) async {
+    final account = File('${dir.path}/account.json')
+      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
+
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    final allQuery = StatsQuery(compQuery.queue, const AllRange());
+    final compView = StatsView(lines: [sampleLine], loaded: 1, total: 1);
+    final allView = StatsView(lines: [sampleLine, sampleLine], loaded: 2, total: 2);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(FakeHttp({}).dio()),
+          filesDirProvider.overrideWithValue(dir.path),
+          accountFileProvider.overrideWithValue(account),
+          catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+          statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+          statsProvider(allQuery).overrideWith(() => _FakeStatsNotifier(allQuery, allView)),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const StatsPage(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Tap the info icon to verify the dialog
+    expect(find.byTooltip('About saved matches'), findsOneWidget);
+    await tester.tap(find.byTooltip('About saved matches'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('SAVED MATCHES'), findsOneWidget);
+    expect(find.textContaining('Riot only lists about the last 30 days of matches'), findsOneWidget);
+    expect(find.text('GOT IT'), findsOneWidget);
+
+    // Dismiss dialog
+    await tester.tap(find.text('GOT IT'));
+    await tester.pumpAndSettle();
+    expect(find.text('SAVED MATCHES'), findsNothing);
+
+    // Open the range menu
+    final currentActTitle = catalog.actAt(DateTime.now())!.title.toUpperCase();
+    await tester.tap(find.text('$currentActTitle (CURRENT)'));
+    await tester.pumpAndSettle();
+
+    // Verify ALL SAVED MATCHES and LAST 20 MATCHES exist
+    expect(find.text('ALL SAVED MATCHES'), findsOneWidget);
+    expect(find.text('LAST 20 MATCHES'), findsOneWidget);
+
+    // Switch to ALL SAVED MATCHES
+    await tester.tap(find.text('ALL SAVED MATCHES'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('ALL SAVED MATCHES'), findsOneWidget);
+  });
 }

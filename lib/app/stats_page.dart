@@ -178,6 +178,7 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               context: context,
               builder: (context) => AlertDialog(
                 backgroundColor: Palette.panelHigh,
+                shape: const CutCornerBorder(cut: 14, side: BorderSide(color: Palette.line)),
                 title: const Text('SAVED MATCHES', style: TextStyle(fontFamily: display, letterSpacing: 1.5)),
                 content: const Text(
                   'Riot only lists about the last 30 days of matches. The app saves every match it loads on this '
