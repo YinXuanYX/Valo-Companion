@@ -144,6 +144,6 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify navigating to StatsPage
-    expect(find.text('STATS'), findsOneWidget);
+    expect(find.text('CAREER STATS'), findsOneWidget);
   });
 }
