@@ -11,9 +11,13 @@ import '../loadout/loadout_controller.dart';
 import '../profile/model.dart';
 import '../profile/profile_controller.dart';
 import '../riot/wallet.dart';
+import '../stats/model.dart';
+import '../stats/stats_controller.dart';
 import 'images.dart';
 import 'riot_tab.dart';
 import 'settings_sheet.dart';
+import 'stats_page.dart';
+import 'stats_radar.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -83,22 +87,27 @@ class ProfilePage extends ConsumerWidget {
                     },
                   ),
                   const SizedBox(height: 14),
+                  Entrance(index: 3, child: _StatsPanel(catalog: catalog)),
+                  const SizedBox(height: 14),
                   if (profile.value case final p?) ...[
-                    Entrance(index: 3, child: _LevelPanel(profile: p, catalog: catalog)),
+                    Entrance(index: 4, child: _LevelPanel(profile: p, catalog: catalog)),
                     const SizedBox(height: 14),
                   ],
-                  if (wallet != null) Entrance(index: 4, child: _WalletPanel(wallet: wallet)),
+                  if (wallet != null) Entrance(index: 5, child: _WalletPanel(wallet: wallet)),
                   const SizedBox(height: 14),
                   Entrance(
-                    index: 5,
+                    index: 6,
                     child: _Panel(
                       padding: EdgeInsets.zero,
-                      child: ListTile(
-                        leading: const Icon(Icons.public),
-                        title: Text('Region ${account.shard.name.toUpperCase()}'),
-                        subtitle: const Text('Settings, cache and sign out'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => showSettingsSheet(context, ref),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          leading: const Icon(Icons.public),
+                          title: Text('Region ${account.shard.name.toUpperCase()}'),
+                          subtitle: const Text('Settings, cache and sign out'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => showSettingsSheet(context, ref),
+                        ),
                       ),
                     ),
                   ),
@@ -475,6 +484,115 @@ class PlayerAvatar extends ConsumerWidget {
                 ),
               ),
       ),
+    );
+  }
+}
+
+class _StatsPanel extends ConsumerWidget {
+  const _StatsPanel({required this.catalog});
+  final Catalog? catalog;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final now = DateTime.now();
+    final query = defaultStatsQuery(catalog, now);
+    final statsAsync = ref.watch(statsProvider(query));
+
+    final act = query.range is ActRange ? catalog?.acts[(query.range as ActRange).actId] : null;
+    final rangeLabel = act?.title ?? 'CURRENT ACT';
+
+    return _Panel(
+      child: switch (statsAsync) {
+        AsyncLoading(:final value) when value == null => SizedBox(
+            height: 160,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(strokeWidth: 3),
+                  const SizedBox(height: 12),
+                  Text('Loading matches…', style: t.bodySmall),
+                ],
+              ),
+            ),
+          ),
+        AsyncError(:final error) => EmptyState(
+            icon: Icons.bar_chart,
+            title: 'STATS UNAVAILABLE',
+            message: describeError(error),
+          ),
+        _ when statsAsync.value != null => _buildContent(context, statsAsync.value!, rangeLabel),
+        _ => const SizedBox(height: 160, child: Center(child: CircularProgressIndicator(strokeWidth: 3))),
+      },
+    );
+  }
+
+  Widget _buildContent(BuildContext context, StatsView view, String rangeLabel) {
+    final t = Theme.of(context).textTheme;
+
+    if (view.loaded < view.total && view.lines.isEmpty) {
+      return SizedBox(
+        height: 160,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(strokeWidth: 3),
+              const SizedBox(height: 12),
+              Text('Loading ${view.loaded} / ${view.total} matches', style: t.bodySmall),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (view.lines.isEmpty) {
+      return const EmptyState(
+        icon: Icons.bar_chart,
+        title: 'NO STATS YET',
+        message: 'Play competitive games in this act to see your stats breakdown.',
+      );
+    }
+
+    final summary = StatsSummary.of(view.lines);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text('PLAYER STATS', style: t.labelSmall),
+            const Spacer(),
+            Text('${view.lines.length} MATCHES · $rangeLabel', style: t.labelSmall),
+          ],
+        ),
+        if (view.loaded < view.total) ...[
+          const SizedBox(height: 8),
+          Text('Loading ${view.loaded} / ${view.total} matches', style: t.bodySmall?.copyWith(color: Palette.muted)),
+        ],
+        const SizedBox(height: 12),
+        Center(child: StatsRadar(summary: summary)),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            _Stat(label: 'HS%', value: '${summary.hsPct.round()}%'),
+            _Stat(label: 'K/D', value: summary.kd.toStringAsFixed(2)),
+            _Stat(label: 'ADR', value: '${summary.adr.round()}'),
+            _Stat(label: 'WIN%', value: '${summary.winPct.round()}%'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const StatsPage()),
+            ),
+            child: const Text('FULL BREAKDOWN'),
+          ),
+        ),
+      ],
     );
   }
 }
