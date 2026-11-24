@@ -37,7 +37,7 @@ void main() {
     );
   }
 
-  testWidgets('starts on Shop and switches between all four tabs', (tester) async {
+  testWidgets('starts on Shop and switches between every tab', (tester) async {
     await tester.pumpWidget(app());
 
     // IndexedStack keeps every tab built, so assert which one is on screen (hit-testable).
@@ -45,7 +45,6 @@ void main() {
     const marks = {
       'Shop': 'Sign in to see your daily shop.',
       'Loadout': 'Sign in to see your loadout.',
-      'Owned': 'Sign in to see your owned skins.',
     };
     void expectVisible(String label) {
       for (final e in marks.entries) {
@@ -54,7 +53,7 @@ void main() {
     }
 
     expectVisible('Shop');
-    for (final label in ['Loadout', 'Owned', 'Catalog', 'Shop']) {
+    for (final label in ['Loadout', 'Catalog', 'Shop']) {
       await tester.tap(find.text(label.toUpperCase()));
       await tester.pump();
       expectVisible(label);

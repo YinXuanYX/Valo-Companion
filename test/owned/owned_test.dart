@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:valo_companion/app/owned_tab.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/owned/model.dart';
 
@@ -50,16 +49,6 @@ void main() {
     expect(vandal.ownsChroma(rgx.chromas[1]), isFalse);
     expect(vandal.ownsChroma(rgx.chromas[2]), isTrue);
     expect(vandal.chromasOwned, hasLength(2));
-  });
-
-  test('weapon filter, rarity sort (highest first, then name) and A-Z sort', () {
-    final all = ownedSkins(owned(), catalog);
-    expect(filterOwned(all, catalog, category: WeaponCategory.melee, sort: OwnedSort.name).map((o) => o.skin.name),
-        ['RGX 11z Pro Blade']);
-    expect(filterOwned(all, catalog, sort: OwnedSort.rarity).map((o) => o.skin.name),
-        ['RGX 11z Pro Blade', 'RGX 11z Pro Vandal', 'Altitude Odin']); // Exclusive, Exclusive, Deluxe
-    expect(filterOwned(all, catalog, sort: OwnedSort.name).map((o) => o.skin.name),
-        ['Altitude Odin', 'RGX 11z Pro Blade', 'RGX 11z Pro Vandal']);
   });
 
   test('weapon categories are declared in the in-game Collection order', () {

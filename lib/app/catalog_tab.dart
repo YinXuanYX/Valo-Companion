@@ -10,7 +10,7 @@ import '../owned/model.dart';
 import '../owned/owned_controller.dart';
 import 'diag.dart';
 import 'images.dart';
-import 'owned_tab.dart' show categoryLabels;
+import 'labels.dart';
 import 'skin_inspector.dart';
 import 'skin_row.dart';
 import 'ui.dart';

@@ -9,18 +9,16 @@ import 'catalog_tab.dart';
 import 'diag.dart';
 import 'loadout_tab.dart';
 import 'login_screen.dart';
-import 'owned_tab.dart';
 import 'profile_page.dart';
 import 'settings_sheet.dart';
 import 'shop_tab.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-/// The four top-level tabs. Order here is the order in the bottom bar.
+/// The top-level tabs. Order here is the order in the bottom bar.
 enum AppTab {
   shop('Shop', Icons.storefront_outlined, Icons.storefront),
   loadout('Loadout', Icons.backpack_outlined, Icons.backpack),
-  owned('Owned', Icons.inventory_2_outlined, Icons.inventory_2),
   catalog('Catalog', Icons.auto_stories_outlined, Icons.auto_stories);
 
   const AppTab(this.label, this.icon, this.selectedIcon);
@@ -71,7 +69,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
                 child: switch (t) {
                   AppTab.shop => const ShopTab(),
                   AppTab.loadout => const LoadoutTab(),
-                  AppTab.owned => const OwnedTab(),
                   AppTab.catalog => const CatalogTab(),
                 },
               ),
