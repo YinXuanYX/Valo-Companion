@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 /// One cached API response, tagged with whose it is and when it stops being valid.
 final class CacheEntry {
@@ -72,9 +73,13 @@ class JsonFile {
   }
 }
 
+final _random = Random();
+
+/// The temp name is unique per write, so two writers (the app and the background check run in separate
+/// isolates) never write into each other's temp file.
 Future<void> _writeAtomically(File file, Object? json) async {
   await file.parent.create(recursive: true);
-  final tmp = File('${file.path}.tmp');
+  final tmp = File('${file.path}.${_random.nextInt(1 << 32)}.tmp');
   await tmp.writeAsString(jsonEncode(json), flush: true);
   await tmp.rename(file.path);
 }
