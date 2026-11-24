@@ -31,6 +31,9 @@ class FakeHttp implements HttpClientAdapter {
   /// Path -> responses served in order before falling back to [routes] (e.g. a 401, then a 200).
   final sequences = <String, List<(int, String)>>{};
 
+  /// Path -> extra response headers (e.g. `location`, `set-cookie`).
+  final headers = <String, Map<String, List<String>>>{};
+
   final requests = <String>[];
   final sent = <RequestOptions>[];
 
@@ -46,6 +49,7 @@ class FakeHttp implements HttpClientAdapter {
         (404, '{}');
     return ResponseBody.fromString(body, status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
+      ...?headers[options.uri.path],
     });
   }
 
