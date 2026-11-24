@@ -1,0 +1,331 @@
+{
+  "matchInfo": {
+    "matchId": "match-1",
+    "mapId": "/Game/Maps/Ascent/Ascent",
+    "gameStartMillis": 1732410000000,
+    "queueID": "competitive",
+    "seasonId": "d816f426-48ea-f052-117f-9697a155b319"
+  },
+  "players": [
+    {
+      "subject": "p1",
+      "teamId": "Blue",
+      "characterId": "add6443a-41bd-e414-f6ad-e58d267f4e95",
+      "stats": {
+        "score": 750,
+        "roundsPlayed": 3,
+        "kills": 3,
+        "deaths": 2,
+        "assists": 1
+      }
+    },
+    {
+      "subject": "p2",
+      "teamId": "Blue",
+      "characterId": "8e253930-4c05-31dd-1b6c-968525494517",
+      "stats": {
+        "score": 500,
+        "roundsPlayed": 3,
+        "kills": 2,
+        "deaths": 2,
+        "assists": 1
+      }
+    },
+    {
+      "subject": "p3",
+      "teamId": "Red",
+      "characterId": "a3bfb853-43b2-7238-a4f1-ad90e9e46bcc",
+      "stats": {
+        "score": 450,
+        "roundsPlayed": 3,
+        "kills": 2,
+        "deaths": 3,
+        "assists": 0
+      }
+    },
+    {
+      "subject": "p4",
+      "teamId": "Red",
+      "characterId": "5f8d3a7f-467b-97f3-062c-13acf203c006",
+      "stats": {
+        "score": 300,
+        "roundsPlayed": 3,
+        "kills": 1,
+        "deaths": 2,
+        "assists": 0
+      }
+    }
+  ],
+  "teams": [
+    {
+      "teamId": "Blue",
+      "won": true,
+      "roundsWon": 2
+    },
+    {
+      "teamId": "Red",
+      "won": false,
+      "roundsWon": 1
+    }
+  ],
+  "roundResults": [
+    {
+      "roundNum": 0,
+      "bombPlanter": "p1",
+      "bombDefuser": null,
+      "playerStats": [
+        {
+          "subject": "p1",
+          "kills": [
+            {
+              "killer": "p1",
+              "victim": "p3",
+              "roundTime": 12000,
+              "assistants": ["p2"]
+            },
+            {
+              "killer": "p1",
+              "victim": "p4",
+              "roundTime": 15000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p3",
+              "damage": 100,
+              "headshots": 1,
+              "bodyshots": 2,
+              "legshots": 0
+            },
+            {
+              "receiver": "p4",
+              "damage": 50,
+              "headshots": 1,
+              "bodyshots": 0,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 2900
+          }
+        },
+        {
+          "subject": "p2",
+          "kills": [],
+          "damage": [],
+          "economy": {
+            "spent": 2900
+          }
+        },
+        {
+          "subject": "p3",
+          "kills": [
+            {
+              "killer": "p3",
+              "victim": "p2",
+              "roundTime": 10000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p2",
+              "damage": 150,
+              "headshots": 1,
+              "bodyshots": 2,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3100
+          }
+        },
+        {
+          "subject": "p4",
+          "kills": [],
+          "damage": [],
+          "economy": {
+            "spent": 2900
+          }
+        }
+      ]
+    },
+    {
+      "roundNum": 1,
+      "bombPlanter": null,
+      "bombDefuser": "p2",
+      "playerStats": [
+        {
+          "subject": "p1",
+          "kills": [
+            {
+              "killer": "p1",
+              "victim": "p4",
+              "roundTime": 8000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p4",
+              "damage": 140,
+              "headshots": 1,
+              "bodyshots": 3,
+              "legshots": 1
+            }
+          ],
+          "economy": {
+            "spent": 3400
+          }
+        },
+        {
+          "subject": "p2",
+          "kills": [
+            {
+              "killer": "p2",
+              "victim": "p3",
+              "roundTime": 16500,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p3",
+              "damage": 150,
+              "headshots": 1,
+              "bodyshots": 1,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3200
+          }
+        },
+        {
+          "subject": "p3",
+          "kills": [
+            {
+              "killer": "p3",
+              "victim": "p1",
+              "roundTime": 14000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p1",
+              "damage": 150,
+              "headshots": 1,
+              "bodyshots": 2,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3500
+          }
+        },
+        {
+          "subject": "p4",
+          "kills": [],
+          "damage": [],
+          "economy": {
+            "spent": 3000
+          }
+        }
+      ]
+    },
+    {
+      "roundNum": 2,
+      "bombPlanter": "p3",
+      "bombDefuser": "p1",
+      "playerStats": [
+        {
+          "subject": "p1",
+          "kills": [],
+          "damage": [
+            {
+              "receiver": "p3",
+              "damage": 100,
+              "headshots": 0,
+              "bodyshots": 3,
+              "legshots": 1
+            }
+          ],
+          "economy": {
+            "spent": 3900
+          }
+        },
+        {
+          "subject": "p2",
+          "kills": [
+            {
+              "killer": "p2",
+              "victim": "p3",
+              "roundTime": 20000,
+              "assistants": ["p1"]
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p3",
+              "damage": 50,
+              "headshots": 0,
+              "bodyshots": 2,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3900
+          }
+        },
+        {
+          "subject": "p3",
+          "kills": [
+            {
+              "killer": "p3",
+              "victim": "p1",
+              "roundTime": 9000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p1",
+              "damage": 150,
+              "headshots": 1,
+              "bodyshots": 2,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3900
+          }
+        },
+        {
+          "subject": "p4",
+          "kills": [
+            {
+              "killer": "p4",
+              "victim": "p2",
+              "roundTime": 22000,
+              "assistants": []
+            }
+          ],
+          "damage": [
+            {
+              "receiver": "p2",
+              "damage": 150,
+              "headshots": 1,
+              "bodyshots": 1,
+              "legshots": 0
+            }
+          ],
+          "economy": {
+            "spent": 3900
+          }
+        }
+      ]
+    }
+  ]
+}
