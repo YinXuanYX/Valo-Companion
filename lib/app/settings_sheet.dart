@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../catalog/providers.dart';
+import '../collection/alerts.dart';
 import '../common/diag_log.dart';
+import '../platform.dart';
 import '../riot/wallet.dart';
 import '../shop/shop_controller.dart';
 import 'diag.dart';
@@ -72,7 +74,8 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Sign out'),
-              subtitle: const Text('Removes your Riot session and cached data from this phone'),
+              subtitle: const Text(
+                  'Removes your Riot session and cached data from this phone. Your wishlist and shop history stay.'),
               onTap: () => _then(sheet, () => _confirmSignOut(context, ref)),
             ),
           if (diagEnabled) ..._diagItems(context, ref, sheet),
@@ -100,7 +103,9 @@ Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
       ],
     ),
   );
-  if (ok ?? false) await ref.read(authProvider.notifier).signOut();
+  if (!(ok ?? false)) return;
+  await ref.read(alertsProvider.notifier).setEnabled(false);
+  await ref.read(authProvider.notifier).signOut();
 }
 
 List<Widget> _diagItems(BuildContext context, WidgetRef ref, BuildContext sheet) => [
@@ -120,6 +125,16 @@ List<Widget> _diagItems(BuildContext context, WidgetRef ref, BuildContext sheet)
             }
           }),
         ),
+      ListTile(
+        leading: const Icon(Icons.notifications_outlined),
+        title: const Text('DIAG: run background check now'),
+        subtitle: const Text('In 5 s. Swipe the app away to see it run.'),
+        onTap: () => _then(sheet, () async {
+          final messenger = ScaffoldMessenger.of(context);
+          await scheduleShopCheck(DateTime.now().add(const Duration(seconds: 5)));
+          messenger.showSnackBar(const SnackBar(content: Text('Background check booked for 5 s from now')));
+        }),
+      ),
       ValueListenableBuilder(
         valueListenable: diagLog,
         builder: (_, lines, _) => Padding(
