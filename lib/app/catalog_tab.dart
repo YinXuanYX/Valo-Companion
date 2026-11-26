@@ -10,8 +10,10 @@ import '../collection/history.dart';
 import '../collection/wishlist.dart';
 import '../owned/model.dart';
 import '../owned/owned_controller.dart';
+import '../riot/cached_resource.dart';
 import 'accessory_preview.dart';
 import 'diag.dart';
+import 'riot_tab.dart' show refreshResource;
 import 'images.dart';
 import 'labels.dart';
 import 'skin_inspector.dart';
@@ -97,7 +99,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         if (n is ScrollEndNotification) frameStatsReport('catalog scroll');
         return false;
       },
-      child: CustomScrollView(slivers: [
+      child: _pullToRefresh(signedIn ? ref.read(ownedProvider.notifier) : null, CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
         SliverToBoxAdapter(child: _filters(context, catalog, skins.length, ownedIds != null)),
         SliverFixedExtentList(
           itemExtent: SkinRow.extent,
@@ -108,14 +110,16 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
-      ]),
+      ])),
     );
   }
 
   Widget _accessories(BuildContext context, Catalog catalog, AccessoryKind kind) {
-    final items = queryAccessories(catalog, kind, _filter.search);
+    final signedIn = ref.watch(authProvider) is SignedIn;
+    final owned = signedIn ? ref.watch(ownedAccessoriesProvider).value?.byKind[kind] : null;
+    final items = queryAccessories(catalog, kind, _filter.search, owned: owned, filter: _filter.owned);
     final (label, plural) = _kindNames[kind]!;
-    return CustomScrollView(slivers: [
+    return _pullToRefresh(signedIn ? ref.read(ownedAccessoriesProvider.notifier) : null, CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -124,7 +128,11 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
             const SizedBox(height: 8),
             _searchField('Search ${plural.toLowerCase()}'),
             const SizedBox(height: 8),
-            _count(context, items.length, items.length == 1 ? label : plural),
+            Row(children: [
+              _count(context, items.length, items.length == 1 ? label : plural),
+              const Spacer(),
+              if (owned != null) _ownedPicker(),
+            ]),
           ]),
         ),
       ),
@@ -140,12 +148,29 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
           ),
           delegate: SliverChildBuilderDelegate(
             childCount: items.length,
-            (context, i) => AccessoryTile(item: items[i], label: label),
+            (context, i) => AccessoryTile(item: items[i], label: label, owned: owned?.contains(items[i].id) ?? false),
           ),
         ),
       ),
-    ]);
+    ]));
   }
+
+  /// Owned items are kept until a refresh, so a pull here re-reads them from Riot. Signed out, nothing to pull.
+  Widget _pullToRefresh(CachedResource<Object>? owned, Widget scrollView) => owned == null
+      ? scrollView
+      : RefreshIndicator(onRefresh: () => refreshResource(context, owned), child: scrollView);
+
+  Widget _ownedPicker() => SegmentedButton<OwnedFilter>(
+        showSelectedIcon: false,
+        style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        segments: const [
+          ButtonSegment(value: OwnedFilter.all, label: Text('ALL')),
+          ButtonSegment(value: OwnedFilter.owned, label: Text('OWNED')),
+          ButtonSegment(value: OwnedFilter.unowned, label: Text('NEW')),
+        ],
+        selected: {_filter.owned},
+        onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
+      );
 
   static const _kindNames = {
     AccessoryKind.cards: ('Player card', 'Player cards'),
@@ -249,17 +274,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
                 ),
                 if (canFilterOwned) ...[
                   const SizedBox(width: 6),
-                  SegmentedButton<OwnedFilter>(
-                    showSelectedIcon: false,
-                    style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                    segments: const [
-                      ButtonSegment(value: OwnedFilter.all, label: Text('ALL')),
-                      ButtonSegment(value: OwnedFilter.owned, label: Text('OWNED')),
-                      ButtonSegment(value: OwnedFilter.unowned, label: Text('NEW')),
-                    ],
-                    selected: {_filter.owned},
-                    onSelectionChanged: (s) => _set(_filter.copyWith(owned: s.first)),
-                  ),
+                  _ownedPicker(),
                 ],
               ]),
             ),

@@ -1,8 +1,8 @@
 # Valo Companion
 
-A personal, read-only VALORANT companion for Android: daily shop with reset countdown, featured bundles and
-Night Market, equipped loadout, owned skins, and the full skin catalog with search, rarity filters and preview
-videos. Everything runs on the phone; there is no server.
+A personal, read-only VALORANT companion for Android: daily shop with reset countdown, featured bundles, Night
+Market and the Kingdom Credits accessory store, equipped loadout, owned skins, and the full catalog (skins with
+search, rarity filters and preview videos, plus player cards, sprays and flex with owned filters). Everything runs on the phone; there is no server.
 
 ## How it talks to Riot
 

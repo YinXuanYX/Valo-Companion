@@ -7,8 +7,11 @@ import 'model.dart';
 
 final ownedProvider = AsyncNotifierProvider<OwnedController, Owned?>(OwnedController.new);
 
-/// Owned skin levels and variants, kept until a refresh (pull to refresh on Collection). Two read-only GETs,
-/// sent together.
+final ownedAccessoriesProvider =
+    AsyncNotifierProvider<OwnedAccessoriesController, OwnedAccessories?>(OwnedAccessoriesController.new);
+
+/// Owned skin levels and variants, kept until a refresh (pull to refresh on Collection or Catalog). Two
+/// read-only GETs, sent together.
 class OwnedController extends CachedResource<Owned> {
   @override
   String get cacheName => AccountCache.owned.file;
@@ -27,4 +30,26 @@ class OwnedController extends CachedResource<Owned> {
 
   @override
   DateTime? expiresAt(Owned value, DateTime fetchedAt) => null;
+}
+
+/// Owned player cards, sprays and flex, kept until a refresh (pull to refresh on Catalog). Three read-only GETs,
+/// sent together, and only once the Catalog shows one of those kinds.
+class OwnedAccessoriesController extends CachedResource<OwnedAccessories> {
+  @override
+  String get cacheName => AccountCache.ownedAccessories.file;
+
+  @override
+  Future<Object?> fetchRaw(RiotClient client) async {
+    final kinds = accessoryTypes.entries.toList();
+    final bodies = await Future.wait([
+      for (final e in kinds) client.get('/store/v1/entitlements/{puuid}/${e.value.typeId}'),
+    ]);
+    return {for (final (i, e) in kinds.indexed) e.key.name: bodies[i]};
+  }
+
+  @override
+  OwnedAccessories parse(Object? raw, DateTime fetchedAt) => parseOwnedAccessories(raw);
+
+  @override
+  DateTime? expiresAt(OwnedAccessories value, DateTime fetchedAt) => null;
 }

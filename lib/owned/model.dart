@@ -1,4 +1,6 @@
 import '../catalog/model.dart';
+import '../catalog/query.dart';
+import '../shop/model.dart';
 
 const skinLevelType = 'e7c63390-eda7-46e0-bb7a-a6abdacd2433';
 const chromaType = '3ad1b2b2-acdb-4524-852f-954a76ddae0a';
@@ -29,6 +31,27 @@ Owned parseOwned(Object? raw) {
     levels: entitlementIds(j['levels'], skinLevelType).map(SkinLevelId.new).toSet(),
     chromas: entitlementIds(j['chromas'], chromaType).map(ChromaId.new).toSet(),
   );
+}
+
+/// The Riot ItemTypeID of each catalog accessory kind.
+const accessoryTypes = {
+  AccessoryKind.cards: ItemKind.card,
+  AccessoryKind.sprays: ItemKind.spray,
+  AccessoryKind.flex: ItemKind.flex,
+};
+
+/// Owned player card, spray and flex ids. Riot's entitlements use the same ids as the catalog.
+final class OwnedAccessories {
+  const OwnedAccessories(this.byKind);
+  final Map<AccessoryKind, Set<String>> byKind;
+}
+
+/// [raw] holds one entitlements response per kind, keyed by [AccessoryKind.name].
+OwnedAccessories parseOwnedAccessories(Object? raw) {
+  final j = raw! as Map<String, dynamic>;
+  return OwnedAccessories({
+    for (final MapEntry(key: kind, value: type) in accessoryTypes.entries) kind: entitlementIds(j[kind.name], type.typeId),
+  });
 }
 
 /// One owned skin with which upgrades and variants are unlocked.

@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
+import 'flip_card.dart' show Tag;
 import 'images.dart';
 import 'theme.dart';
 import 'ui.dart';
 
 /// A player card, spray or flex item in a catalog grid: its art over its name. Tapping opens the preview.
 class AccessoryTile extends StatelessWidget {
-  const AccessoryTile({super.key, required this.item, required this.label});
+  const AccessoryTile({super.key, required this.item, required this.label, this.owned = false});
   final Accessory item;
   final String label;
+  final bool owned;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +24,12 @@ class AccessoryTile extends StatelessWidget {
           shape: CutCornerBorder(cut: 10, side: BorderSide(color: Palette.line)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: SkinImage(item.icon, width: double.infinity, height: double.infinity)),
+          Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+              SkinImage(item.icon, width: double.infinity, height: double.infinity),
+              if (owned) const Align(alignment: Alignment.topRight, child: Tag('OWNED', color: Palette.success, foreground: Palette.ink)),
+            ]),
+          ),
           const SizedBox(height: 6),
           Text(
             item.name,

@@ -25,6 +25,14 @@ void main() {
     expect(queryAccessories(c, AccessoryKind.cards, '').first.icon, endsWith('largeart.png'));
   });
 
+  test('accessories: the owned filter applies only when signed in', () {
+    final all = queryAccessories(c, AccessoryKind.flex, '');
+    final mine = {all.first.id};
+    expect(queryAccessories(c, AccessoryKind.flex, '', owned: mine, filter: OwnedFilter.owned), [all.first]);
+    expect(queryAccessories(c, AccessoryKind.flex, '', owned: mine, filter: OwnedFilter.unowned), all.skip(1));
+    expect(queryAccessories(c, AccessoryKind.flex, '', filter: OwnedFilter.owned), all); // signed out
+  });
+
   test('rarity lowest first, and A-Z', () {
     expect(names(const CatalogFilter(sort: CatalogSort.rarityLowFirst)).first, 'Immortalized Vandal');
     expect(names(const CatalogFilter(sort: CatalogSort.name)),

@@ -5,6 +5,7 @@ enum AccountCache {
   wallet('wallet.json'),
   loadout('loadout.json'),
   owned('owned.json'),
+  ownedAccessories('owned_accessories.json'),
   offers('offers.json'),
   profile('profile.json'),
   reveals('reveals.json'),

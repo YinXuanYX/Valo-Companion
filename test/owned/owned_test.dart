@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valo_companion/catalog/model.dart';
+import 'package:valo_companion/catalog/query.dart';
 import 'package:valo_companion/owned/model.dart';
+import 'package:valo_companion/shop/model.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 
@@ -54,5 +56,18 @@ void main() {
   test('weapon categories are declared in the in-game Collection order', () {
     expect(WeaponCategory.values.first, WeaponCategory.sidearm);
     expect(WeaponCategory.values.last, WeaponCategory.melee);
+  });
+
+  test('owned cards, sprays and flex are read per kind from their own entitlements', () {
+    final owned = parseOwnedAccessories({
+      'cards': entitlements(ItemKind.card.typeId, ['card-1']),
+      'sprays': entitlements(ItemKind.spray.typeId, ['spray-1', 'spray-2']),
+      'flex': entitlements(ItemKind.flex.typeId, const []),
+    });
+    expect(owned.byKind, {
+      AccessoryKind.cards: {'card-1'},
+      AccessoryKind.sprays: {'spray-1', 'spray-2'},
+      AccessoryKind.flex: <String>{},
+    });
   });
 }

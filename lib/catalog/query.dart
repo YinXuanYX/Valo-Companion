@@ -96,13 +96,21 @@ List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSki
 enum AccessoryKind { cards, sprays, flex }
 
 /// [kind]'s items whose name contains [search] (ignoring case), A–Z. A card shows its tall portrait crop, as
-/// the in-game collection does.
-List<Accessory> queryAccessories(Catalog catalog, AccessoryKind kind, String search) {
+/// the in-game collection does. [owned] is null when signed out, in which case [filter] is ignored.
+List<Accessory> queryAccessories(Catalog catalog, AccessoryKind kind, String search,
+    {Set<String>? owned, OwnedFilter filter = OwnedFilter.all}) {
   final needle = search.trim().toLowerCase();
   final Iterable<Accessory> all = switch (kind) {
     AccessoryKind.cards => [for (final c in catalog.cards.values) Accessory(id: c.id, name: c.name, icon: c.large ?? c.wide)],
     AccessoryKind.sprays => catalog.sprays.values,
     AccessoryKind.flex => catalog.flex.values,
   };
-  return [for (final a in all) if (a.name.toLowerCase().contains(needle)) a]..sort((a, b) => a.name.compareTo(b.name));
+  bool keep(Accessory a) => switch (filter) {
+        _ when owned == null => true,
+        OwnedFilter.all => true,
+        OwnedFilter.owned => owned.contains(a.id),
+        OwnedFilter.unowned => !owned.contains(a.id),
+      };
+  return [for (final a in all) if (keep(a) && a.name.toLowerCase().contains(needle)) a]
+    ..sort((a, b) => a.name.compareTo(b.name));
 }
