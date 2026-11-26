@@ -73,7 +73,7 @@ final class Skin {
   final List<SkinChroma> chromas;
 }
 
-/// A buddy, player card, spray or title: enough to show a name and a picture.
+/// A buddy, spray, title or flex item: enough to show a name and a picture.
 final class Accessory {
   const Accessory({required this.id, required this.name, required this.icon});
   final String id;
@@ -152,6 +152,7 @@ final class Catalog {
     required this.cards,
     required this.sprays,
     required this.titles,
+    required this.flex,
     required this.ranks,
     required this.acts,
     required this.levelBorders,
@@ -170,7 +171,7 @@ final class Catalog {
   /// Keyed by buddy id AND buddy-level id: store bundles use level ids, loadouts use both.
   final Map<String, Accessory> buddies;
   final Map<String, PlayerCard> cards;
-  final Map<String, Accessory> sprays, titles;
+  final Map<String, Accessory> sprays, titles, flex;
 
   /// Keyed by [RankTier.tier].
   final Map<int, RankTier> ranks;

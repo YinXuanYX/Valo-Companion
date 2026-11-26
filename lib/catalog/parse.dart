@@ -14,13 +14,14 @@ const catalogEndpoints = {
   'levelborders': '/v1/levelborders',
   'agents': '/v1/agents?isPlayableCharacter=true',
   'maps': '/v1/maps',
+  'flex': '/v1/flex',
 };
 
 /// Fields the app never reads. Dropping them before caching keeps the on-disk catalog small and fast to decode.
 const _unused = {
   'assetPath', 'weaponStats', 'shopData', 'killStreamIcon', 'wallpaper', 'levelItem', 'contentEditionUuid',
   'themeUuid', 'juiceValue', 'juiceCost', 'animationPng', 'animationGif', 'smallPlayerCardAppearance',
-  'fullTransparentIcon', 'isHiddenIfNotOwned', 'hideIfNotOwned', 'useAdditiveColor', 'extraDescription',
+  'isHiddenIfNotOwned', 'hideIfNotOwned', 'useAdditiveColor', 'extraDescription',
   'promoDescription', 'description', 'logoIcon', 'isNullSpray', 'charmLevel', 'rankTriangleDownIcon',
   'rankTriangleUpIcon', 'backgroundColor', 'smallIcon', 'assetObjectName',
 };
@@ -121,12 +122,13 @@ Catalog parseCatalog({
     }
   }
 
-  Map<String, Accessory> index(String name, {String? iconKey = 'displayIcon', String nameKey = 'displayName'}) => {
+  /// The first of [iconKeys] that the row has is its picture.
+  Map<String, Accessory> index(String name, {List<String> iconKeys = const ['displayIcon'], String nameKey = 'displayName'}) => {
         for (final r in rows(name))
           r['uuid'] as String: Accessory(
             id: r['uuid'] as String,
             name: (r[nameKey] ?? r['displayName']) as String? ?? '',
-            icon: iconKey == null ? null : r[iconKey] as String?,
+            icon: iconKeys.map((k) => r[k] as String?).nonNulls.firstOrNull,
           ),
       };
 
@@ -167,8 +169,11 @@ Catalog parseCatalog({
           large: c['largeArt'] as String?,
         ),
     },
-    sprays: index('sprays', iconKey: 'fullIcon'),
-    titles: index('playertitles', nameKey: 'titleText', iconKey: null),
+    // An animated spray's fullIcon is its sprite sheet (ten frames in a 1024x2048 grid), so take the single
+    // transparent frame. Catalogs cached before this key was kept fall back to the small square icon.
+    sprays: index('sprays', iconKeys: const ['fullTransparentIcon', 'displayIcon']),
+    titles: index('playertitles', nameKey: 'titleText', iconKeys: const []),
+    flex: index('flex'),
     ranks: {
       // One table per tier-system revision; the last is the one in use.
       for (final t in ((rows('competitivetiers').lastOrNull?['tiers'] as List?) ?? const []).cast<Map<String, dynamic>>())

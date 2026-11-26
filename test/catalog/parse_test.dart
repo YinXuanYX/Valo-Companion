@@ -64,6 +64,24 @@ void main() {
     expect(catalog.bundles['a4102640-42ce-c5e8-562a-06937ec4d844']?.banner, isNotNull);
   });
 
+  test('an animated spray shows its single transparent frame, not the sprite sheet in fullIcon', () {
+    expect(catalog.sprays['f11aebd4-46f9-25ae-4715-25b76062d7e7']!.icon, endsWith('fulltransparenticon.png'));
+  });
+
+  test('a spray cached before fullTransparentIcon was kept falls back to its square icon', () {
+    final data = fixtureData();
+    data['sprays'] = [
+      for (final r in data['sprays']!.cast<Map<String, dynamic>>()) {...r}..remove('fullTransparentIcon'),
+    ];
+    expect(parse(data).sprays['f11aebd4-46f9-25ae-4715-25b76062d7e7']!.icon, endsWith('displayicon.png'));
+  });
+
+  test('flex items resolve by uuid with a name and icon', () {
+    final flex = catalog.flex['af52b5a0-4a4c-03b2-c9d7-8187a08a2675']!;
+    expect(flex.name, isNotEmpty);
+    expect(flex.icon, endsWith('displayicon.png'));
+  });
+
   test('player cards keep all three crops; the banner is what the shop shows', () {
     final card = catalog.cards['f35491d4-40a6-9988-1d9e-c097b445428a']!;
     expect(card.small, endsWith('smallart.png'));
