@@ -19,13 +19,14 @@ String timeLeft(DateTime until) {
   return '${math.max(1, d.inMinutes)}m';
 }
 
-const _kindLabel = {
+const kindLabels = {
   ItemKind.skin: 'Skin',
   ItemKind.chroma: 'Variant',
   ItemKind.buddy: 'Gun buddy',
   ItemKind.card: 'Player card',
   ItemKind.spray: 'Spray',
   ItemKind.title: 'Title',
+  ItemKind.flex: 'Flex',
   ItemKind.other: 'Item',
 };
 
@@ -132,13 +133,13 @@ class _BundleItemTile extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Center(child: SkinImage(shown?.icon, width: 116, height: 52))),
           Text(
-            shown?.name ?? 'New ${_kindLabel[item.kind]!.toLowerCase()}',
+            shown?.name ?? 'New ${kindLabels[item.kind]!.toLowerCase()}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: t.labelMedium?.copyWith(letterSpacing: 0.3),
           ),
           Text(
-            _kindLabel[item.kind]!.toUpperCase() + (item.amount > 1 ? ' ×${item.amount}' : ''),
+            kindLabels[item.kind]!.toUpperCase() + (item.amount > 1 ? ' ×${item.amount}' : ''),
             style: t.labelSmall?.copyWith(fontSize: 9),
           ),
           const SizedBox(height: 4),

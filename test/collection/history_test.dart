@@ -31,6 +31,7 @@ Shop shopOf(List<Skin> daily, DateTime end, {List<Skin>? night, DateTime? nightE
               ],
               expiresAt: nightEnd!,
             ),
+      accessories: null,
       fetchedAt: end.subtract(const Duration(hours: 5)),
     );
 

@@ -46,8 +46,51 @@ Map<String, dynamic> _bonusStore() {
   };
 }
 
+/// SYNTHETIC: follows the documented AccessoryStore shape (valorant-api-docs storefront v3), the same
+/// Offer/Rewards format as `/store/v1/offers`. The parser read a live store correctly on 2026-11-26, but no
+/// storefront payload was saved to copy. Item ids come from the catalog fixture; the flex type id is from a real
+/// loadout's ActiveExpressions.
+Map<String, dynamic> _accessoryStore() {
+  Map<String, Object> offer(ItemKind kind, String id, int kc) => {
+        'Offer': {
+          'OfferID': 'offer-$id',
+          'IsDirectPurchase': true,
+          'StartDate': '2026-11-20T00:00:00Z',
+          'Cost': {kingdomCreditsCurrency: kc},
+          'Rewards': [
+            {'ItemTypeID': kind.typeId, 'ItemID': id, 'Quantity': 1},
+          ],
+        },
+        'ContractID': 'contract-$id',
+      };
+  return {
+    'AccessoryStoreOffers': [
+      offer(ItemKind.card, 'f35491d4-40a6-9988-1d9e-c097b445428a', 4000),
+      offer(ItemKind.spray, 'f11aebd4-46f9-25ae-4715-25b76062d7e7', 4000),
+      offer(ItemKind.flex, 'af52b5a0-4a4c-03b2-c9d7-8187a08a2675', 6000),
+      offer(ItemKind.buddy, '07139eca-4bc6-7e06-e0ce-3a8d12530ffe', 5000),
+    ],
+    'AccessoryStoreRemainingDurationInSeconds': 4 * 86400,
+    'StorefrontID': 'storefront',
+  };
+}
+
 void main() {
   final catalog = parse(fixtureData());
+
+  test('parses the accessory store: one item per offer, priced in Kingdom Credits, with its own countdown', () {
+    final store = parseShop({..._storefront(), 'AccessoryStore': _accessoryStore()}, fetchedAt: _fetched).accessories!;
+    expect(store.offers.map((o) => (o.kind, o.kc)),
+        [(ItemKind.card, 4000), (ItemKind.spray, 4000), (ItemKind.flex, 6000), (ItemKind.buddy, 5000)]);
+    expect(store.expiresAt, _fetched.add(const Duration(days: 4)));
+    for (final o in store.offers) {
+      expect(describeItem(catalog, o.kind, o.itemId)?.name, isNotEmpty, reason: '${o.kind}');
+    }
+  });
+
+  test('no AccessoryStore key means no accessory section', () {
+    expect(parseShop(_storefront(), fetchedAt: _fetched).accessories, isNull);
+  });
 
   test('parses both real featured bundles with totals, per-bundle expiry and item prices', () {
     final shop = parseShop(_storefront(), fetchedAt: _fetched);

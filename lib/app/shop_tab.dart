@@ -11,6 +11,7 @@ import '../riot/wallet.dart';
 import '../shop/model.dart';
 import '../shop/reveals.dart';
 import '../shop/shop_controller.dart';
+import 'accessory_preview.dart';
 import 'diag.dart';
 import 'flip_card.dart';
 import 'images.dart';
@@ -102,6 +103,10 @@ class _ShopViewState extends ConsumerState<_ShopView> {
           for (final (i, offer) in shop.daily.indexed)
             _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value)), wishlist),
         ]),
+        if (shop.accessories case final store? when store.offers.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          AccessorySection(store: store, catalog: catalog),
+        ],
         if (shop.nightMarket case final market?) ...[
           const SizedBox(height: 28),
           NightMarketSection(market: market, catalog: catalog, wishlist: wishlist),
@@ -260,6 +265,52 @@ class NightMarketSection extends ConsumerWidget {
                       ? Wrap(alignment: WrapAlignment.end, spacing: 4, runSpacing: 4, children: [_wishlistTag, discount])
                       : discount,
                   highlight: starred,
+                ),
+              ),
+            );
+          }(),
+      ]),
+    ]);
+  }
+}
+
+/// The Kingdom Credits store: player cards, sprays, buddies, titles and flex items, priced in KC.
+class AccessorySection extends StatelessWidget {
+  const AccessorySection({super.key, required this.store, required this.catalog});
+  final AccessoryStore store;
+  final Catalog? catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = this.catalog;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Entrance(
+        index: 1,
+        child: SectionTitle('Accessories', accent: Palette.teal, trailing: TimerPill(label: timeLeft(store.expiresAt))),
+      ),
+      _cardGrid([
+        for (final (i, o) in store.offers.indexed)
+          () {
+            final shown = catalog == null ? null : describeItem(catalog, o.kind, o.itemId);
+            final label = kindLabels[o.kind]!;
+            final icon = shown?.icon;
+            return Entrance(
+              index: 2 + i,
+              child: Pressable(
+                onTap: icon == null
+                    ? null
+                    : () => showAccessoryPreview(context, Accessory(id: o.itemId, name: shown!.name, icon: icon), label: label),
+                child: CardFront(
+                  tierColor: Palette.teal,
+                  tierIcon: null,
+                  image: icon == null
+                      // Titles are text only; anything else without art is newer than the catalog.
+                      ? Icon(o.kind == ItemKind.title ? Icons.badge_outlined : Icons.new_releases_outlined,
+                          size: 40, color: Palette.muted)
+                      : SkinImage(icon, width: double.infinity, height: 84),
+                  name: shown?.name ?? 'New ${label.toLowerCase()}',
+                  price: CurrencyAmount(Currency.kc, o.kc, size: 14),
+                  badge: Tag(label.toUpperCase(), color: Palette.panelHigh),
                 ),
               ),
             );

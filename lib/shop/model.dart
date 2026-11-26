@@ -2,7 +2,7 @@ import '../catalog/model.dart';
 import '../riot/wallet.dart';
 
 /// Riot's store item types (ItemTypeID). The id each type carries differs: skins use the level-1 id,
-/// buddies use a buddy-level id, cards/sprays/titles use their own id.
+/// buddies use a buddy-level id, cards/sprays/titles/flex use their own id.
 enum ItemKind {
   skin('e7c63390-eda7-46e0-bb7a-a6abdacd2433'),
   chroma('3ad1b2b2-acdb-4524-852f-954a76ddae0a'),
@@ -10,6 +10,7 @@ enum ItemKind {
   card('3f296c07-64c3-494c-923b-fe692a4fa1bd'),
   spray('d5f120f8-ff8c-4aac-92ea-f2b5acbe9475'),
   title('de7caa6b-adf7-4588-bbd1-143831e786c6'),
+  flex('03a572de-4234-31ed-d344-ababa488f981'),
   other('');
 
   const ItemKind(this.typeId);
@@ -76,12 +77,27 @@ final class NightMarket {
   final DateTime expiresAt;
 }
 
+/// One accessory-store slot: a card, spray, buddy, title or flex item, priced in Kingdom Credits.
+final class AccessoryOffer {
+  const AccessoryOffer({required this.kind, required this.itemId, required this.kc});
+  final ItemKind kind;
+  final String itemId;
+  final int kc;
+}
+
+final class AccessoryStore {
+  const AccessoryStore({required this.offers, required this.expiresAt});
+  final List<AccessoryOffer> offers;
+  final DateTime expiresAt;
+}
+
 final class Shop {
   const Shop({
     required this.daily,
     required this.dailyExpiresAt,
     required this.bundles,
     required this.nightMarket,
+    required this.accessories,
     required this.fetchedAt,
   });
   final List<DailyOffer> daily;
@@ -90,6 +106,9 @@ final class Shop {
 
   /// Null outside Night Market events (the `BonusStore` key is absent then).
   final NightMarket? nightMarket;
+
+  /// Null when the response has no `AccessoryStore` key.
+  final AccessoryStore? accessories;
 }
 
 int _vp(Object? costMap) => ((costMap as Map?)?[vpCurrency] as num?)?.toInt() ?? 0;
@@ -102,6 +121,7 @@ Shop parseShop(Object? json, {required DateTime fetchedAt}) {
   final panel = raw['SkinsPanelLayout'] as Map<String, dynamic>;
   final featured = raw['FeaturedBundle'] as Map<String, dynamic>?;
   final bonus = raw['BonusStore'] as Map<String, dynamic>?;
+  final accessory = raw['AccessoryStore'] as Map<String, dynamic>?;
 
   return Shop(
     daily: [
@@ -144,6 +164,21 @@ Shop parseShop(Object? json, {required DateTime fetchedAt}) {
             ],
             expiresAt: _after(fetchedAt, bonus['BonusStoreRemainingDurationInSeconds']),
           ),
+    accessories: accessory == null
+        ? null
+        : AccessoryStore(
+            offers: [
+              for (final o in ((accessory['AccessoryStoreOffers'] as List?) ?? const []).cast<Map<String, dynamic>>())
+                // Each offer grants one item; Rewards is a list only by Riot's general offer format.
+                if (((o['Offer'] as Map)['Rewards'] as List).firstOrNull case final Map<String, dynamic> reward)
+                  AccessoryOffer(
+                    kind: ItemKind.of(reward['ItemTypeID'] as String),
+                    itemId: reward['ItemID'] as String,
+                    kc: _int(((o['Offer'] as Map)['Cost'] as Map?)?[kingdomCreditsCurrency]),
+                  ),
+            ],
+            expiresAt: _after(fetchedAt, accessory['AccessoryStoreRemainingDurationInSeconds']),
+          ),
     fetchedAt: fetchedAt,
   );
 }
@@ -171,10 +206,11 @@ Iterable<SkinLevelId> unresolvedSkins(Shop shop, Catalog catalog) => [
     case ItemKind.card:
       final c = catalog.cards[id];
       return c == null ? null : (name: c.name, icon: c.icon);
-    case ItemKind.buddy || ItemKind.spray || ItemKind.title:
+    case ItemKind.buddy || ItemKind.spray || ItemKind.title || ItemKind.flex:
       final a = switch (kind) {
         ItemKind.buddy => catalog.buddies[id],
         ItemKind.spray => catalog.sprays[id],
+        ItemKind.flex => catalog.flex[id],
         _ => catalog.titles[id],
       };
       return a == null ? null : (name: a.name, icon: a.icon);
