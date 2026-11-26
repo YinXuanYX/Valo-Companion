@@ -7,10 +7,9 @@ import 'model.dart';
 
 final ownedProvider = AsyncNotifierProvider<OwnedController, Owned?>(OwnedController.new);
 
-/// Owned skin levels and variants, cached for an hour (PRD). Two read-only GETs, sent together.
+/// Owned skin levels and variants, kept until a refresh (pull to refresh on Collection). Two read-only GETs,
+/// sent together.
 class OwnedController extends CachedResource<Owned> {
-  static const maxAge = Duration(hours: 1);
-
   @override
   String get cacheName => AccountCache.owned.file;
 
@@ -27,5 +26,5 @@ class OwnedController extends CachedResource<Owned> {
   Owned parse(Object? raw, DateTime fetchedAt) => parseOwned(raw);
 
   @override
-  DateTime expiresAt(Owned value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+  DateTime? expiresAt(Owned value, DateTime fetchedAt) => null;
 }

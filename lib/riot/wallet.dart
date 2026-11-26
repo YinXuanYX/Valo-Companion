@@ -24,10 +24,8 @@ Future<Wallet> fetchWallet(RiotClient client) async => parseWallet(await client.
 
 final walletProvider = AsyncNotifierProvider<WalletController, Wallet?>(WalletController.new);
 
-/// The signed-in player's balances, cached for 15 minutes (PRD).
+/// The signed-in player's balances, kept until a refresh (pull to refresh on Shop or Profile).
 class WalletController extends CachedResource<Wallet> {
-  static const maxAge = Duration(minutes: 15);
-
   @override
   String get cacheName => AccountCache.wallet.file;
 
@@ -38,5 +36,5 @@ class WalletController extends CachedResource<Wallet> {
   Wallet parse(Object? raw, DateTime fetchedAt) => parseWallet(raw);
 
   @override
-  DateTime expiresAt(Wallet value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+  DateTime? expiresAt(Wallet value, DateTime fetchedAt) => null;
 }

@@ -10,6 +10,9 @@ videos. Everything runs on the phone; there is no server.
 - Session cookies stay in the WebView's cookie store. Only the account identity (PUUID, region, Riot ID) is
   saved; tokens live in memory and are refreshed through a hidden WebView.
 - All Riot requests are reads. Failed requests are never retried in a loop (see `RiotClient`, `noRetry`).
+- Every Riot response is cached on the phone. The shop refetches after Riot's own reset countdown. Everything
+  else (wallet, loadout, profile, owned items, prices, match history) stays until you pull to refresh, and a
+  refresh within 30 s of the last one is ignored.
 - Skin names, art and videos come from the community API valorant-api.com, cached on the phone.
 
 ## Build

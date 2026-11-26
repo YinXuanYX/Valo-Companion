@@ -29,10 +29,8 @@ Prices parseOffers(Object? json) {
 
 final pricesProvider = AsyncNotifierProvider<PricesController, Prices?>(PricesController.new);
 
-/// Store prices, cached for a day: they change only with a patch.
+/// Store prices, kept until a refresh (pull to refresh on Collection): they change only with a patch.
 class PricesController extends CachedResource<Prices> {
-  static const maxAge = Duration(hours: 24);
-
   @override
   String get cacheName => AccountCache.offers.file;
 
@@ -47,7 +45,7 @@ class PricesController extends CachedResource<Prices> {
   Prices parse(Object? raw, DateTime fetchedAt) => parseOffers(raw);
 
   @override
-  DateTime expiresAt(Prices value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+  DateTime? expiresAt(Prices value, DateTime fetchedAt) => null;
 }
 
 /// What the owned skins would cost at store prices.

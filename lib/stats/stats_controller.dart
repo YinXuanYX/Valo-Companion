@@ -54,8 +54,6 @@ class StatsController extends AsyncNotifier<StatsView?> {
   final StatsQuery query;
 
   static const cooldown = Duration(seconds: 30);
-  /// New matches only appear after playing, and pull-to-refresh on Profile or Stats refetches at once.
-  static const historyMaxAge = Duration(hours: 6);
   static const maxMatchesHardCap = 200;
   /// One match-details request per gap. 3 every 150 ms hit a 429 after about 60 requests on a real account.
   static Duration requestGap = const Duration(seconds: 1);
@@ -80,9 +78,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
     final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
 
     final hist = cachedHistory[query.queue.id];
-    final reuseHistory = !_forceHistoryRefetch &&
-        hist != null &&
-        _now().difference(hist.fetchedAt) < historyMaxAge;
+    // New matches only appear after playing, so the saved history stands until pull to refresh on Profile or Stats.
+    final reuseHistory = !_forceHistoryRefetch && hist != null;
     _forceHistoryRefetch = false;
 
     Object? historyError;
@@ -280,7 +277,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
     await _cache.write(CacheEntry(
       owner: puuid,
       fetchedAt: now,
-      expiresAt: now.add(const Duration(days: 365)), // MatchLines are immutable
+      expiresAt: null, // MatchLines are immutable
       data: {
         'lines': {for (final e in lines.entries) e.key: e.value.toJson()},
         'history': {

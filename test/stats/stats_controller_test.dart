@@ -180,10 +180,14 @@ void main() {
     }
     expect((await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI))))!.lines, hasLength(2));
 
-    now = now.add(const Duration(hours: 7));
+    // A later pull to refresh re-reads the history, which no longer lists m-1.
     http.routes['/match-history/v1/history/puuid-1'] = (200, history(['m-2']));
-    final act = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
-    final all = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, AllRange()));
+    final c = app();
+    const actQuery = StatsQuery(StatsQueue.competitive, ActRange(actVI));
+    await fetchStats(c, actQuery);
+    await c.read(statsProvider(actQuery).notifier).refresh();
+    final act = await fetchStats(c, actQuery);
+    final all = await fetchStats(c, const StatsQuery(StatsQueue.competitive, AllRange()));
     expect(act!.lines.map((l) => l.matchId), ['m-2', 'm-1']);
     expect(all!.lines.map((l) => l.matchId), ['m-2', 'm-1']);
     expect(http.requests.where((r) => r.startsWith('/match-details/')), hasLength(2));

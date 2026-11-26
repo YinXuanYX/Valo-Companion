@@ -11,7 +11,8 @@ import 'client.dart';
 import 'providers.dart';
 
 /// One per-account Riot resource (shop, wallet, loadout, owned items) with the app's shared rules:
-/// - served from a disk cache until it expires, so relaunching costs zero Riot requests;
+/// - served from a disk cache until it expires, or until a manual refresh when [expiresAt] is null, so relaunching
+///   costs zero Riot requests;
 /// - a cache written for another account is never shown;
 /// - manual refresh at most once per [cooldown] (PRD anti-spam rule);
 /// - a failed refresh throws and leaves the current value on screen.
@@ -27,7 +28,8 @@ abstract class CachedResource<T> extends AsyncNotifier<T?> {
 
   T parse(Object? raw, DateTime fetchedAt);
 
-  DateTime expiresAt(T value, DateTime fetchedAt);
+  /// When the cached value goes stale. Null keeps it until the user refreshes.
+  DateTime? expiresAt(T value, DateTime fetchedAt);
 
   DateTime? _fetchedAt;
 
@@ -42,7 +44,8 @@ abstract class CachedResource<T> extends AsyncNotifier<T?> {
     final session = ref.watch(authProvider);
     if (session is! SignedIn) return null;
     final cached = await _cache.read();
-    if (cached != null && cached.owner == session.account.puuid.value && _now().isBefore(cached.expiresAt)) {
+    final expires = cached?.expiresAt;
+    if (cached != null && cached.owner == session.account.puuid.value && (expires == null || _now().isBefore(expires))) {
       _fetchedAt = cached.fetchedAt;
       return parse(cached.data, cached.fetchedAt);
     }

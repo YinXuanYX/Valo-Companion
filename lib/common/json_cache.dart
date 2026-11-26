@@ -3,12 +3,14 @@ import 'dart:io';
 import 'dart:math';
 
 /// One cached API response, tagged with whose it is and when it stops being valid.
+/// A null [expiresAt] keeps it until a manual refresh replaces it.
 final class CacheEntry {
   const CacheEntry({required this.owner, required this.fetchedAt, required this.expiresAt, required this.data});
 
   /// The PUUID the data belongs to, so a different account never sees it.
   final String owner;
-  final DateTime fetchedAt, expiresAt;
+  final DateTime fetchedAt;
+  final DateTime? expiresAt;
   final Object? data;
 }
 
@@ -23,7 +25,7 @@ class JsonCache {
       return CacheEntry(
         owner: j['owner'] as String,
         fetchedAt: DateTime.parse(j['fetchedAt'] as String),
-        expiresAt: DateTime.parse(j['expiresAt'] as String),
+        expiresAt: switch (j['expiresAt']) { final String s => DateTime.parse(s), _ => null },
         data: j['data'],
       );
     } on Object {
@@ -34,7 +36,7 @@ class JsonCache {
   Future<void> write(CacheEntry e) => _writeAtomically(file, {
         'owner': e.owner,
         'fetchedAt': e.fetchedAt.toIso8601String(),
-        'expiresAt': e.expiresAt.toIso8601String(),
+        'expiresAt': e.expiresAt?.toIso8601String(),
         'data': e.data,
       });
 

@@ -9,6 +9,7 @@ import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/catalog/store.dart';
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/riot/wallet.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
 
@@ -83,6 +84,22 @@ void main() {
       now = now.add(const Duration(hours: 10)); // still before the 15.5 h countdown ends
       expect((await app().read(shopProvider.future))!.daily, hasLength(4));
       expect(storefrontCalls(), 1);
+    });
+
+    test('a keep-until-refresh resource (the wallet) is never refetched on its own, only by a refresh', () async {
+      http.routes['/store/v1/wallet/puuid-1'] = (200, jsonEncode({'Balances': {vpCurrency: 100}}));
+      int walletCalls() => http.requests.where((p) => p.startsWith('/store/v1/wallet/')).length;
+      expect((await app().read(walletProvider.future))!.vp, 100);
+
+      now = now.add(const Duration(days: 30));
+      http.routes['/store/v1/wallet/puuid-1'] = (200, jsonEncode({'Balances': {vpCurrency: 250}}));
+      final c = app();
+      expect((await c.read(walletProvider.future))!.vp, 100);
+      expect(walletCalls(), 1);
+
+      await c.read(walletProvider.notifier).refresh();
+      expect(c.read(walletProvider).value!.vp, 250);
+      expect(walletCalls(), 2);
     });
 
     test('after the reset the shop is fetched again', () async {

@@ -7,10 +7,8 @@ import 'model.dart';
 
 final profileProvider = AsyncNotifierProvider<ProfileController, PlayerProfile?>(ProfileController.new);
 
-/// Account level and competitive history, cached for 15 minutes like the wallet and loadout.
+/// Account level and competitive history, kept until a refresh (pull to refresh on Profile).
 class ProfileController extends CachedResource<PlayerProfile> {
-  static const maxAge = Duration(minutes: 15);
-
   @override
   String get cacheName => AccountCache.profile.file;
 
@@ -24,5 +22,5 @@ class ProfileController extends CachedResource<PlayerProfile> {
   PlayerProfile parse(Object? raw, DateTime fetchedAt) => parseProfile(raw);
 
   @override
-  DateTime expiresAt(PlayerProfile value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+  DateTime? expiresAt(PlayerProfile value, DateTime fetchedAt) => null;
 }

@@ -7,10 +7,8 @@ import 'model.dart';
 
 final loadoutProvider = AsyncNotifierProvider<LoadoutController, Loadout?>(LoadoutController.new);
 
-/// The equipped loadout, cached for 15 minutes (PRD).
+/// The equipped loadout, kept until a refresh (pull to refresh on Loadout or Profile).
 class LoadoutController extends CachedResource<Loadout> {
-  static const maxAge = Duration(minutes: 15);
-
   @override
   String get cacheName => AccountCache.loadout.file;
 
@@ -21,5 +19,5 @@ class LoadoutController extends CachedResource<Loadout> {
   Loadout parse(Object? raw, DateTime fetchedAt) => parseLoadout(raw);
 
   @override
-  DateTime expiresAt(Loadout value, DateTime fetchedAt) => fetchedAt.add(maxAge);
+  DateTime? expiresAt(Loadout value, DateTime fetchedAt) => null;
 }
