@@ -34,8 +34,8 @@ RP and Kingdom Credits icons from valorant-api.com, bundled so the wallet draws 
 
 ## Diagnostics
 
-`flutter build apk --release --dart-define=DIAG=true` adds on-screen probes (startup timings in the top bar,
-reauth/request/scroll-frame logs in the settings sheet) and saves each Riot response to
+`flutter build apk --release --dart-define=DIAG=true` adds reauth, request and scroll-frame logs
+to the settings sheet and saves each Riot response to
 `/sdcard/Android/data/dev.personal.valo_companion/files/diag/` for `adb pull`. Logcat is not used because the
 test phone's ROM blocks it.
 

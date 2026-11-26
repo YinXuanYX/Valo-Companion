@@ -7,7 +7,6 @@ import '../auth/model.dart';
 import '../riot/wallet.dart';
 import 'catalog_tab.dart';
 import 'collection_tab.dart';
-import 'diag.dart';
 import 'loadout_tab.dart';
 import 'login_screen.dart';
 import 'profile_page.dart';
@@ -208,11 +207,6 @@ class _TopBar extends ConsumerWidget implements PreferredSizeWidget {
           ),
       },
       actions: [
-        if (diagEnabled)
-          ValueListenableBuilder(
-            valueListenable: probes,
-            builder: (_, p, _) => Text('${[for (final e in p.entries) '${e.key} ${e.value}'].join(' · ')}  ', style: t.labelSmall),
-          ),
         if (session is! SignedOut) const _WalletPill(),
         IconButton(
           tooltip: 'Settings',
@@ -241,10 +235,12 @@ class _WalletPill extends ConsumerWidget {
         duration: const Duration(milliseconds: 300),
         child: wallet == null
             ? Text('—', key: const ValueKey('none'), style: Theme.of(context).textTheme.labelLarge)
-            : Row(key: ValueKey((wallet.vp, wallet.rp)), mainAxisSize: MainAxisSize.min, children: [
+            : Row(key: ValueKey((wallet.vp, wallet.rp, wallet.kingdomCredits)), mainAxisSize: MainAxisSize.min, children: [
                 CurrencyAmount(Currency.vp, wallet.vp, size: 14),
                 const SizedBox(width: 12),
                 CurrencyAmount(Currency.rp, wallet.rp, size: 14),
+                const SizedBox(width: 12),
+                CurrencyAmount(Currency.kc, wallet.kingdomCredits, size: 14),
               ]),
       ),
     );

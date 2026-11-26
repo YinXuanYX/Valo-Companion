@@ -53,12 +53,6 @@ class _ShopView extends ConsumerStatefulWidget {
 
 class _ShopViewState extends ConsumerState<_ShopView> {
   @override
-  void initState() {
-    super.initState();
-    recordProbe('shop');
-  }
-
-  @override
   Widget build(BuildContext context) {
     final shop = widget.shop, catalog = widget.catalog;
     if (catalog != null && unresolvedSkins(shop, catalog).isNotEmpty) {

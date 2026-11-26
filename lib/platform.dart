@@ -8,9 +8,6 @@ Future<String> filesDir() async => (await _channel.invokeMethod<String>('filesDi
 /// App-specific external storage (`/sdcard/Android/data/<pkg>/files`), or null if unavailable.
 Future<String?> externalFilesDir() => _channel.invokeMethod<String>('externalFilesDir');
 
-/// Milliseconds since Android started this app's process. Used by the startup probe.
-Future<int> msSinceProcessStart() async => (await _channel.invokeMethod<int>('msSinceProcessStart'))!;
-
 /// Books the background shop check (ShopCheckJob.kt) for [at], replacing any booked one. [force] (DIAG test runs)
 /// makes that run fetch the shop even when the app already loaded it.
 Future<void> scheduleShopCheck(DateTime at, {bool force = false}) =>

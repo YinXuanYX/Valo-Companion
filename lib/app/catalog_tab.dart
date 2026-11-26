@@ -59,12 +59,6 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
   final _search = TextEditingController();
 
   @override
-  void initState() {
-    super.initState();
-    recordProbe('cat');
-  }
-
-  @override
   void dispose() {
     _search.dispose();
     super.dispose();
