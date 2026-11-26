@@ -54,6 +54,9 @@ class StatsController extends AsyncNotifier<StatsView?> {
   final StatsQuery query;
 
   static const cooldown = Duration(seconds: 30);
+  /// Unlike the other Riot data, history changes every time you play, so it refetches on its own after this.
+  /// Pull to refresh on Profile or Stats refetches at once.
+  static const historyMaxAge = Duration(hours: 6);
   static const maxMatchesHardCap = 200;
   /// One match-details request per gap. 3 every 150 ms hit a 429 after about 60 requests on a real account.
   static Duration requestGap = const Duration(seconds: 1);
@@ -78,8 +81,9 @@ class StatsController extends AsyncNotifier<StatsView?> {
     final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
 
     final hist = cachedHistory[query.queue.id];
-    // New matches only appear after playing, so the saved history stands until pull to refresh on Profile or Stats.
-    final reuseHistory = !_forceHistoryRefetch && hist != null;
+    final reuseHistory = !_forceHistoryRefetch &&
+        hist != null &&
+        _now().difference(hist.fetchedAt) < historyMaxAge;
     _forceHistoryRefetch = false;
 
     Object? historyError;
