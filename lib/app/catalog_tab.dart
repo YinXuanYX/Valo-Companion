@@ -10,6 +10,7 @@ import '../collection/history.dart';
 import '../collection/wishlist.dart';
 import '../owned/model.dart';
 import '../owned/owned_controller.dart';
+import 'accessory_preview.dart';
 import 'diag.dart';
 import 'images.dart';
 import 'labels.dart';
@@ -19,7 +20,7 @@ import 'theme.dart';
 import 'ui.dart';
 
 /// Every skin in the game, offline: search, weapon and tier filters, rarity or A–Z sort, and owned badges when
-/// signed in.
+/// signed in. A switch at the top browses player cards, sprays and flex items instead.
 class CatalogTab extends ConsumerWidget {
   const CatalogTab({super.key});
 
@@ -58,6 +59,9 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
   CatalogFilter _filter = const CatalogFilter();
   final _search = TextEditingController();
 
+  /// Null browses skins.
+  AccessoryKind? _kind;
+
   @override
   void dispose() {
     _search.dispose();
@@ -66,9 +70,18 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
 
   void _set(CatalogFilter f) => setState(() => _filter = f);
 
+  void _browse(AccessoryKind? kind) {
+    _search.clear();
+    setState(() {
+      _kind = kind;
+      _filter = _filter.copyWith(search: '');
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = widget.catalog;
+    if (_kind case final kind?) return _accessories(context, catalog, kind);
     final signedIn = ref.watch(authProvider) is SignedIn;
     final owned = signedIn ? ref.watch(ownedProvider).value : null;
     final ownedList = owned == null ? null : ownedSkins(owned, catalog);
@@ -99,29 +112,97 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
     );
   }
 
-  Widget _filters(BuildContext context, Catalog catalog, int count, bool canFilterOwned) {
+  Widget _accessories(BuildContext context, Catalog catalog, AccessoryKind kind) {
+    final items = queryAccessories(catalog, kind, _filter.search);
+    final (label, plural) = _kindNames[kind]!;
+    return CustomScrollView(slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _kindPicker(),
+            const SizedBox(height: 8),
+            _searchField('Search ${plural.toLowerCase()}'),
+            const SizedBox(height: 8),
+            _count(context, items.length, items.length == 1 ? label : plural),
+          ]),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        sliver: SliverGrid(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            // A card's portrait crop is about 2:5; sprays and flex art are square.
+            childAspectRatio: kind == AccessoryKind.cards ? 0.45 : 0.75,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            childCount: items.length,
+            (context, i) => AccessoryTile(item: items[i], label: label),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  static const _kindNames = {
+    AccessoryKind.cards: ('Player card', 'Player cards'),
+    AccessoryKind.sprays: ('Spray', 'Sprays'),
+    AccessoryKind.flex: ('Flex', 'Flex'),
+  };
+
+  Widget _kindPicker() => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<AccessoryKind?>(
+          showSelectedIcon: false,
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+          segments: const [
+            ButtonSegment(value: null, label: Text('SKINS')),
+            ButtonSegment(value: AccessoryKind.cards, label: Text('CARDS')),
+            ButtonSegment(value: AccessoryKind.sprays, label: Text('SPRAYS')),
+            ButtonSegment(value: AccessoryKind.flex, label: Text('FLEX')),
+          ],
+          selected: {_kind},
+          onSelectionChanged: (s) => _browse(s.first),
+        ),
+      );
+
+  Widget _searchField(String hint) => TextField(
+        controller: _search,
+        decoration: InputDecoration(
+          hintText: hint,
+          prefixIcon: const Icon(Icons.search),
+          isDense: true,
+          suffixIcon: _filter.search.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _search.clear();
+                    _set(_filter.copyWith(search: ''));
+                  },
+                ),
+        ),
+        onChanged: (v) => _set(_filter.copyWith(search: v)),
+      );
+
+  static Widget _count(BuildContext context, int count, String noun) {
     final t = Theme.of(context).textTheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('$count', style: t.titleLarge),
+      Text(noun.toUpperCase(), style: t.labelSmall?.copyWith(fontSize: 9)),
+    ]);
+  }
+
+  Widget _filters(BuildContext context, Catalog catalog, int count, bool canFilterOwned) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        TextField(
-          controller: _search,
-          decoration: InputDecoration(
-            hintText: 'Search skins, e.g. Kuronami, Prime, Vandal',
-            prefixIcon: const Icon(Icons.search),
-            isDense: true,
-            suffixIcon: _filter.search.isEmpty
-                ? null
-                : IconButton(
-                    icon: const Icon(Icons.clear),
-                    onPressed: () {
-                      _search.clear();
-                      _set(_filter.copyWith(search: ''));
-                    },
-                  ),
-          ),
-          onChanged: (v) => _set(_filter.copyWith(search: v)),
-        ),
+        _kindPicker(),
+        const SizedBox(height: 8),
+        _searchField('Search skins, e.g. Kuronami, Prime, Vandal'),
         const SizedBox(height: 8),
         _chipRow([
           for (final c in [null, ...WeaponCategory.values])
@@ -151,10 +232,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         ]),
         const SizedBox(height: 4),
         Row(children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('$count', style: t.titleLarge),
-            Text(count == 1 ? 'SKIN' : 'SKINS', style: t.labelSmall?.copyWith(fontSize: 9)),
-          ]),
+          _count(context, count, count == 1 ? 'Skin' : 'Skins'),
           const SizedBox(width: 8),
           // Scrolls rather than overflows on narrow phones.
           Expanded(

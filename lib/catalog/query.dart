@@ -91,3 +91,18 @@ List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSki
   });
   return rows;
 }
+
+/// The collections the Catalog tab can browse besides skins.
+enum AccessoryKind { cards, sprays, flex }
+
+/// [kind]'s items whose name contains [search] (ignoring case), A–Z. A card shows its tall portrait crop, as
+/// the in-game collection does.
+List<Accessory> queryAccessories(Catalog catalog, AccessoryKind kind, String search) {
+  final needle = search.trim().toLowerCase();
+  final Iterable<Accessory> all = switch (kind) {
+    AccessoryKind.cards => [for (final c in catalog.cards.values) Accessory(id: c.id, name: c.name, icon: c.large ?? c.wide)],
+    AccessoryKind.sprays => catalog.sprays.values,
+    AccessoryKind.flex => catalog.flex.values,
+  };
+  return [for (final a in all) if (a.name.toLowerCase().contains(needle)) a]..sort((a, b) => a.name.compareTo(b.name));
+}

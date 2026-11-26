@@ -16,6 +16,15 @@ void main() {
     ]);
   });
 
+  test('accessories: name search ignoring case, A-Z; cards show the tall crop', () {
+    final flex = queryAccessories(c, AccessoryKind.flex, '');
+    expect(flex.map((a) => a.name), [...flex.map((a) => a.name)]..sort());
+    expect(flex, hasLength(c.flex.length));
+    expect(queryAccessories(c, AccessoryKind.sprays, 'SHRIEK').map((a) => a.name), ['Shriek Spray']);
+    expect(queryAccessories(c, AccessoryKind.sprays, 'no such spray'), isEmpty);
+    expect(queryAccessories(c, AccessoryKind.cards, '').first.icon, endsWith('largeart.png'));
+  });
+
   test('rarity lowest first, and A-Z', () {
     expect(names(const CatalogFilter(sort: CatalogSort.rarityLowFirst)).first, 'Immortalized Vandal');
     expect(names(const CatalogFilter(sort: CatalogSort.name)),
