@@ -12,6 +12,7 @@ import '../loadout/model.dart';
 import '../riot/wallet.dart';
 import '../shop/model.dart';
 import '../shop/shop_controller.dart';
+import '../shop/widget_snapshot.dart';
 import 'catalog_tab.dart';
 import 'collection_tab.dart';
 import 'loadout_tab.dart';
@@ -84,6 +85,7 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(shopWidgetProvider, (_, _) {});
     return Scaffold(
       appBar: const _TopBar(),
       // IndexedStack keeps each tab's scroll position and state when switching. Every child keeps the same

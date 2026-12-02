@@ -20,6 +20,7 @@ import 'package:valo_companion/riot/wallet.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/reveals.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
+import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../collection/history_test.dart' show shopOf;
@@ -149,6 +150,7 @@ void main() {
           () async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1)))),
       clearCookiesProvider.overrideWithValue(() async {}),
       clockProvider.overrideWithValue(clock),
+      shopWidgetRedrawProvider.overrideWithValue(() async {}),
     ]);
     addTearDown(container.dispose);
     return container;

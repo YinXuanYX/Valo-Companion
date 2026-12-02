@@ -10,6 +10,7 @@ import 'package:valo_companion/catalog/store.dart';
 import 'package:valo_companion/main.dart';
 
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import 'support/fake_http.dart';
 import 'support/temp_dir.dart';
@@ -32,6 +33,7 @@ void main() {
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
         reauthProvider.overrideWithValue(() async => const LoginRequired()),
         clearCookiesProvider.overrideWithValue(() async {}),
+        shopWidgetRedrawProvider.overrideWithValue(() async {}),
       ],
       child: const ValoApp(),
     );

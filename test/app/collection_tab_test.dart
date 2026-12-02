@@ -17,8 +17,10 @@ import 'package:valo_companion/owned/model.dart';
 import 'package:valo_companion/owned/owned_controller.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
+import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
+import '../support/fake_http.dart';
 import '../support/temp_dir.dart';
 
 class _Catalog extends CatalogNotifier {
@@ -51,7 +53,10 @@ void main() {
   final catalog = parse(fixtureData());
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('collection_tab_test'));
-  tearDown(() => deleteTempDir(dir));
+  tearDown(() {
+    FakeHttp.closeAll();
+    deleteTempDir(dir);
+  });
 
   Future<void> pump(WidgetTester tester, {bool signedIn = false, List<Override> extra = const []}) async {
     final account = File('${dir.path}/account.json');
@@ -121,9 +126,11 @@ void main() {
     await tester.pumpWidget(appScope(
       overrides: [
         filesDirProvider.overrideWithValue(dir.path),
+        dioProvider.overrideWithValue(FakeHttp({}).dio()),
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
         catalogProvider.overrideWith(() => _Catalog(catalog)),
         shopProvider.overrideWith(_NoShop.new),
+        shopWidgetRedrawProvider.overrideWithValue(() async {}),
       ],
       child: const ValoApp(),
     ));

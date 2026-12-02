@@ -23,3 +23,6 @@ Future<bool> requestNotifications() async => (await _channel.invokeMethod<bool>(
 
 /// This app's page in Android settings (notifications, battery use).
 Future<void> openAppSettings() => _channel.invokeMethod('openAppSettings');
+
+/// Asks Android to redraw the home screen shop widget from `widget_shop.json`.
+Future<void> updateShopWidget() => _channel.invokeMethod('updateShopWidget');
