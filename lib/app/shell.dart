@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
+import '../catalog/providers.dart';
+import '../loadout/loadout_controller.dart';
+import '../loadout/model.dart';
 import '../riot/wallet.dart';
+import '../shop/model.dart';
+import '../shop/shop_controller.dart';
 import 'catalog_tab.dart';
 import 'collection_tab.dart';
 import 'loadout_tab.dart';
@@ -27,23 +34,45 @@ enum AppTab {
   final IconData icon, selectedIcon;
 }
 
-class Shell extends StatefulWidget {
+class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
 
   @override
-  State<Shell> createState() => _ShellState();
+  ConsumerState<Shell> createState() => _ShellState();
 }
 
-class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
+class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMixin {
   AppTab _tab = AppTab.shop;
   late final _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
   late final _curve = CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic);
   late final _slide = Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(_curve);
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onResume);
+  }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _fade.dispose();
     super.dispose();
+  }
+
+  void _onResume() {
+    final shop = ref.read(shopProvider).value;
+    if (shop != null && !ref.read(clockProvider)().isBefore(shop.expiresAt)) {
+      ref.invalidate(shopProvider);
+    }
+    final catalog = ref.read(catalogProvider).value;
+    final loadout = ref.read(loadoutProvider).value;
+    final missing = catalog != null &&
+        ((shop != null && unresolvedShopIds(shop, catalog).isNotEmpty) ||
+            (loadout != null && hasUnresolvedLoadout(loadout, catalog)));
+    final notifier = ref.read(catalogProvider.notifier);
+    unawaited(missing ? notifier.resyncIfNeeded() : notifier.checkForUpdates());
   }
 
   void _select(AppTab t) {

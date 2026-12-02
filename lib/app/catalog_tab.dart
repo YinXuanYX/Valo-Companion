@@ -155,10 +155,15 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
     ]));
   }
 
-  /// Owned items are kept until a refresh, so a pull here re-reads them from Riot. Signed out, nothing to pull.
-  Widget _pullToRefresh(CachedResource<Object>? owned, Widget scrollView) => owned == null
-      ? scrollView
-      : RefreshIndicator(onRefresh: () => refreshResource(context, owned), child: scrollView);
+  Widget _pullToRefresh(CachedResource<Object>? owned, Widget scrollView) => RefreshIndicator(
+        color: Palette.red,
+        backgroundColor: Palette.panelHigh,
+        onRefresh: () async {
+          await ref.read(catalogProvider.notifier).refresh(force: true);
+          if (owned != null && mounted) await refreshResource(context, owned);
+        },
+        child: scrollView,
+      );
 
   Widget _ownedPicker() => SegmentedButton<OwnedFilter>(
         showSelectedIcon: false,

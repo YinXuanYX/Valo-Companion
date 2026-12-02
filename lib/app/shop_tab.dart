@@ -21,6 +21,21 @@ import 'skin_inspector.dart';
 import 'theme.dart';
 import 'ui.dart';
 
+/// Refreshes the storefront and wallet, then refreshes the catalog (forcing a cache-busted download when
+/// the shop still contains an unresolved bundle, skin, or accessory).
+Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
+  await refreshResource(
+    context,
+    ref.read(shopProvider.notifier),
+    then: () => ref.read(walletProvider.notifier).refresh(),
+  );
+  if (!context.mounted) return;
+  final shop = ref.read(shopProvider).value;
+  final catalog = ref.read(catalogProvider).value;
+  final missing = shop != null && catalog != null && unresolvedShopIds(shop, catalog).isNotEmpty;
+  await ref.read(catalogProvider.notifier).refresh(force: missing);
+}
+
 class ShopTab extends ConsumerWidget {
   const ShopTab({super.key});
 
@@ -32,11 +47,7 @@ class ShopTab extends ConsumerWidget {
       icon: Icons.storefront,
       child: ResourceView(
         value: ref.watch(shopProvider),
-        onRefresh: () => refreshResource(
-          context,
-          ref.read(shopProvider.notifier),
-          then: () => ref.read(walletProvider.notifier).refresh(),
-        ),
+        onRefresh: () => refreshShop(context, ref),
         builder: (shop) => _ShopView(shop, catalog),
       ),
     );
@@ -56,9 +67,10 @@ class _ShopViewState extends ConsumerState<_ShopView> {
   @override
   Widget build(BuildContext context) {
     final shop = widget.shop, catalog = widget.catalog;
-    if (catalog != null && unresolvedSkins(shop, catalog).isNotEmpty) {
-      // A skin Riot sells that valorant-api.com doesn't list yet: re-check the catalog once this session.
-      WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(catalogProvider.notifier).resyncOnce());
+    if (catalog != null && unresolvedShopIds(shop, catalog).isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(catalogProvider.notifier).resyncIfNeeded();
+      });
     }
     // Wait for the remembered flips (a tiny local file) so a revealed card never flips again on launch.
     final reveals = ref.watch(revealsProvider).value;
@@ -125,7 +137,8 @@ class _ShopViewState extends ConsumerState<_ShopView> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               'storefront requests this session: ${storefrontRequests.length} · '
-              'fetched ${shop.fetchedAt.toLocal().toIso8601String().substring(11, 19)}',
+              'fetched ${shop.fetchedAt.toLocal().toIso8601String().substring(11, 19)}'
+              '${catalog == null ? '' : ' · catalog ${catalog.manifestId} · missing ${unresolvedShopIds(shop, catalog).length}'}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),

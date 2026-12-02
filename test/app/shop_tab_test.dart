@@ -261,7 +261,6 @@ void main() {
     expect(find.text('NEW BUNDLE'), findsOneWidget);
     expect(find.text('GRAVE MATTERS'), findsNothing);
 
-    // valorant-api.com publishes Grave Matters under the same manifestId; pull to refresh within 30 s cooldown.
     http.routes['/v1/bundles'] = valapiRoutes(manifestId: 'M1')['/v1/bundles']!;
     now = now.add(const Duration(seconds: 5));
     await tester.fling(find.byType(ListView).first, const Offset(0, 300), 1000);

@@ -7,13 +7,11 @@ import '../catalog/providers.dart';
 import '../collection/alerts.dart';
 import '../common/diag_log.dart';
 import '../platform.dart';
-import '../riot/wallet.dart';
-import '../shop/shop_controller.dart';
 import 'diag.dart';
 import 'images.dart';
 import 'login_screen.dart';
 import 'profile_page.dart';
-import 'riot_tab.dart';
+import 'shop_tab.dart';
 
 /// PRD ⚙️ sheet: account status, refresh store, clear asset cache, sign out.
 void showSettingsSheet(BuildContext context, WidgetRef ref) {
@@ -52,11 +50,7 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
               leading: const Icon(Icons.refresh),
               title: const Text('Refresh store'),
               subtitle: const Text('At most once every 30 seconds'),
-              onTap: () => _then(
-                sheet,
-                () => refreshResource(context, ref.read(shopProvider.notifier),
-                    then: () => ref.read(walletProvider.notifier).refresh()),
-              ),
+              onTap: () => _then(sheet, () => refreshShop(context, ref)),
             ),
           ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),

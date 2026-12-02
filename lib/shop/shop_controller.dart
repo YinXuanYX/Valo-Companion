@@ -25,5 +25,5 @@ class ShopController extends CachedResource<Shop> {
   Shop parse(Object? raw, DateTime fetchedAt) => parseShop(raw, fetchedAt: fetchedAt);
 
   @override
-  DateTime? expiresAt(Shop value, DateTime fetchedAt) => value.dailyExpiresAt;
+  DateTime? expiresAt(Shop value, DateTime fetchedAt) => value.expiresAt;
 }

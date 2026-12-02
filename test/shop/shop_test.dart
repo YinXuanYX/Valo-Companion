@@ -29,11 +29,78 @@ void main() {
     expect(shop.dailyExpiresAt, fetched.add(const Duration(seconds: 55838)));
   });
 
-  test('skins missing from the catalog are reported: 3 daily offers and the 5 Snowfall bundle skins', () {
+  test('items missing from the catalog are reported: 3 daily offers and the 5 Snowfall bundle skins', () {
     final shop = parseShop(jsonDecode(_fixture), fetchedAt: DateTime(2026));
-    final missing = unresolvedSkins(shop, parse(fixtureData()));
+    final missing = unresolvedShopIds(shop, parse(fixtureData())).toList();
     expect(missing, hasLength(8)); // the fixture catalog only has Altitude Odin among them
-    expect(missing, isNot(contains(const SkinLevelId('578e9077-4f88-260c-e54c-b988425c60e4'))));
+    expect(missing, isNot(contains('578e9077-4f88-260c-e54c-b988425c60e4')));
+  });
+
+  test('unresolvedShopIds detects missing bundle assetId, null banner, non-skin items, and accessories, ignoring other', () {
+    const bundleWithoutBannerId = 'a4102640-42ce-c5e8-562a-06937ec4d844';
+    const removedBundleId = 'afdba6be-446d-81c3-bf8d-20a6a1cc5af0';
+    final base = fixtureData();
+    final bundles = base['bundles']!.cast<Map<String, dynamic>>();
+    base['bundles'] = [
+      for (final b in bundles)
+        if (b['uuid'] == bundleWithoutBannerId) {...b, 'displayIcon': null},
+    ];
+    final catalog = parse(base);
+    final fetched = DateTime(2026, 11, 23);
+    final knownSkin = const SkinLevelId('578e9077-4f88-260c-e54c-b988425c60e4');
+    final shop = Shop(
+      daily: [DailyOffer(offerId: knownSkin, vp: 1275)],
+      dailyExpiresAt: fetched.add(const Duration(hours: 12)),
+      bundles: [
+        FeaturedBundle(
+          assetId: bundleWithoutBannerId,
+          items: const [
+            BundleItem(kind: ItemKind.card, itemId: 'missing-card', amount: 1, basePrice: 375, discountedPrice: 375),
+            BundleItem(kind: ItemKind.spray, itemId: 'missing-spray', amount: 1, basePrice: 325, discountedPrice: 325),
+            BundleItem(kind: ItemKind.buddy, itemId: 'missing-buddy', amount: 1, basePrice: 475, discountedPrice: 475),
+            BundleItem(kind: ItemKind.chroma, itemId: 'missing-chroma', amount: 1, basePrice: 15, discountedPrice: 15),
+            BundleItem(kind: ItemKind.other, itemId: 'ignored-bundle-other', amount: 1, basePrice: 0, discountedPrice: 0),
+          ],
+          totalBase: 1190,
+          totalDiscounted: 1190,
+          expiresAt: fetched.add(const Duration(days: 5)),
+          wholesaleOnly: false,
+        ),
+        FeaturedBundle(
+          assetId: removedBundleId,
+          items: const [
+            BundleItem(kind: ItemKind.card, itemId: 'f35491d4-40a6-9988-1d9e-c097b445428a', amount: 1, basePrice: 575, discountedPrice: 518),
+          ],
+          totalBase: 575,
+          totalDiscounted: 518,
+          expiresAt: fetched.add(const Duration(days: 2)),
+          wholesaleOnly: true,
+        ),
+      ],
+      nightMarket: null,
+      accessories: AccessoryStore(
+        offers: const [
+          AccessoryOffer(kind: ItemKind.card, itemId: 'f35491d4-40a6-9988-1d9e-c097b445428a', kc: 4000),
+          AccessoryOffer(kind: ItemKind.flex, itemId: 'missing-accessory-flex', kc: 6000),
+          AccessoryOffer(kind: ItemKind.other, itemId: 'ignored-accessory-other', kc: 1000),
+        ],
+        expiresAt: fetched.add(const Duration(days: 4)),
+      ),
+      fetchedAt: fetched,
+    );
+
+    expect(
+      unresolvedShopIds(shop, catalog),
+      unorderedEquals([
+        bundleWithoutBannerId,
+        removedBundleId,
+        'missing-card',
+        'missing-spray',
+        'missing-buddy',
+        'missing-chroma',
+        'missing-accessory-flex',
+      ]),
+    );
   });
 
   group('ShopController', () {

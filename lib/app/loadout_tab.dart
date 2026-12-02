@@ -22,10 +22,23 @@ class LoadoutTab extends ConsumerWidget {
       icon: Icons.backpack,
       child: ResourceView(
         value: ref.watch(loadoutProvider),
-        onRefresh: () => refreshResource(context, ref.read(loadoutProvider.notifier)),
-        builder: (loadout) => catalog == null
-            ? const Center(child: CircularProgressIndicator())
-            : _LoadoutView(loadout: loadout, catalog: catalog),
+        onRefresh: () async {
+          await refreshResource(context, ref.read(loadoutProvider.notifier));
+          if (!context.mounted) return;
+          final loadout = ref.read(loadoutProvider).value;
+          final latestCatalog = ref.read(catalogProvider).value;
+          final missing = loadout != null && latestCatalog != null && hasUnresolvedLoadout(loadout, latestCatalog);
+          await ref.read(catalogProvider.notifier).refresh(force: missing);
+        },
+        builder: (loadout) {
+          if (catalog == null) return const Center(child: CircularProgressIndicator());
+          if (hasUnresolvedLoadout(loadout, catalog)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) ref.read(catalogProvider.notifier).resyncIfNeeded();
+            });
+          }
+          return _LoadoutView(loadout: loadout, catalog: catalog);
+        },
       ),
     );
   }

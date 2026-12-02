@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 
@@ -17,14 +18,22 @@ class CatalogStore {
   final Directory dir;
   final Dio _dio;
   final DateTime Function() _clock;
+  Future<Catalog?>? _inFlight;
+  bool _inFlightForced = false;
 
   /// Re-download even on the same patch after this long, in case valorant-api.com corrected or added data
   /// without a new manifest.
   static const maxAge = Duration(days: 7);
   static const _base = 'https://valorant-api.com';
+  static final _random = Random();
 
   File _file(String name) => File('${dir.path}/$name.json');
   File get _meta => _file('meta');
+
+  Uri _uri(String path, Map<String, String> extra) {
+    final u = Uri.parse('$_base$path');
+    return extra.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, ...extra});
+  }
 
   /// The cached catalog, or null when no complete, readable cache exists.
   Future<Catalog?> load() async {
@@ -40,19 +49,41 @@ class CatalogStore {
   /// Downloads the catalog when the live patch differs from the cache, the cache is older than [maxAge],
   /// or [force] is set.
   /// Returns the new catalog, or null when the cache is already current.
+  /// Concurrent calls coalesce so only one download writes to disk at a time.
   /// Throws on any network or parse failure, leaving the cache untouched.
   Future<Catalog?> sync({bool force = false}) async {
-    final version = (await _dio.get<Map<String, dynamic>>('$_base/v1/version')).data!['data'] as Map<String, dynamic>;
+    while (_inFlight != null) {
+      final running = _inFlight!;
+      if (!force || _inFlightForced) return running;
+      final result = await running.then<Catalog?>((c) => c, onError: (Object _) => null);
+      if (result != null) return result;
+    }
+    _inFlightForced = force;
+    late final Future<Catalog?> run;
+    run = _runSync(force: force).whenComplete(() {
+      if (identical(_inFlight, run)) {
+        _inFlight = null;
+        _inFlightForced = false;
+      }
+    });
+    _inFlight = run;
+    return run;
+  }
+
+  Future<Catalog?> _runSync({required bool force}) async {
+    final bust = force ? {'cb': '${_clock().millisecondsSinceEpoch}'} : const <String, String>{};
+    final version = (await _dio.getUri<Map<String, dynamic>>(_uri('/v1/version', bust))).data!['data'] as Map<String, dynamic>;
     final manifestId = version['manifestId'] as String;
     final clientVersion = version['riotClientVersion'] as String;
     final (cachedManifest, syncedAt) = await _cachedMeta();
     final fresh = syncedAt != null && _clock().difference(syncedAt) < maxAge;
     if (!force && fresh && manifestId == cachedManifest) return null;
 
+    final query = force ? bust : {'v': manifestId};
     // Cold valorant-api.com responses took 8-18 s in P0, so allow a long read.
     final bodies = Map.fromEntries(await Future.wait(catalogEndpoints.entries.map((e) async {
-      final r = await _dio.get<String>(
-        '$_base${e.value}',
+      final r = await _dio.getUri<String>(
+        _uri(e.value, query),
         options: Options(responseType: ResponseType.plain, receiveTimeout: const Duration(seconds: 60)),
       );
       return MapEntry(e.key, r.data!);
@@ -87,7 +118,7 @@ class CatalogStore {
   }
 
   static Future<void> _writeAtomically(File f, String contents) async {
-    final tmp = File('${f.path}.tmp');
+    final tmp = File('${f.path}.${_random.nextInt(1 << 32)}.tmp');
     await tmp.writeAsString(contents, flush: true);
     await tmp.rename(f.path);
   }

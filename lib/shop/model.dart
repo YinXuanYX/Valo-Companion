@@ -109,6 +109,19 @@ final class Shop {
 
   /// Null when the response has no `AccessoryStore` key.
   final AccessoryStore? accessories;
+
+  /// Soonest section expiry strictly after [fetchedAt], so a bundle or event ending before the daily reset
+  /// invalidates the cached storefront without letting an already-expired 0 s entry cause a refetch loop.
+  DateTime get expiresAt {
+    final upcoming = [
+      dailyExpiresAt,
+      for (final b in bundles) b.expiresAt,
+      if (nightMarket case final n?) n.expiresAt,
+      if (accessories case final a?) a.expiresAt,
+    ].where((t) => t.isAfter(fetchedAt));
+    if (upcoming.isEmpty) return dailyExpiresAt;
+    return upcoming.reduce((a, b) => a.isBefore(b) ? a : b);
+  }
 }
 
 int _vp(Object? costMap) => ((costMap as Map?)?[vpCurrency] as num?)?.toInt() ?? 0;
@@ -183,14 +196,20 @@ Shop parseShop(Object? json, {required DateTime fetchedAt}) {
   );
 }
 
-/// Offers the catalog can't name yet (e.g. a skin released before valorant-api.com updated).
-Iterable<SkinLevelId> unresolvedSkins(Shop shop, Catalog catalog) => [
-      ...shop.daily.map((o) => o.offerId),
-      ...?shop.nightMarket?.offers.map((o) => o.offerId),
-      for (final b in shop.bundles)
+/// Store items and bundles the catalog can't render yet (e.g. released before valorant-api.com updated).
+Iterable<String> unresolvedShopIds(Shop shop, Catalog catalog) => [
+      for (final o in shop.daily)
+        if (!catalog.levelToSkin.containsKey(o.offerId)) o.offerId.value,
+      for (final o in shop.nightMarket?.offers ?? const <NightMarketOffer>[])
+        if (!catalog.levelToSkin.containsKey(o.offerId)) o.offerId.value,
+      for (final b in shop.bundles) ...[
+        if (catalog.bundles[b.assetId]?.banner == null) b.assetId,
         for (final i in b.items)
-          if (i.kind == ItemKind.skin) SkinLevelId(i.itemId),
-    ].where((id) => !catalog.levelToSkin.containsKey(id));
+          if (i.kind != ItemKind.other && describeItem(catalog, i.kind, i.itemId) == null) i.itemId,
+      ],
+      for (final o in shop.accessories?.offers ?? const <AccessoryOffer>[])
+        if (o.kind != ItemKind.other && describeItem(catalog, o.kind, o.itemId) == null) o.itemId,
+    ];
 
 /// What to show for any store item: a name and a picture, resolved through the catalog.
 /// Null when the catalog doesn't know it yet.

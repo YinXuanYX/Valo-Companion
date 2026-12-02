@@ -128,4 +128,44 @@ void main() {
     expect(row.image, immortalized.chromas[2].render);
     expect(row.image, endsWith('fullrender.png'));
   });
+
+  test('hasUnresolvedLoadout detects missing weapon, skin, chroma, buddy, card, or title', () {
+    expect(hasUnresolvedLoadout(parseLoadout(v3Loadout(catalog)), catalog), isFalse);
+
+    Map<String, Object?> copy() {
+      final raw = v3Loadout(catalog);
+      raw['Guns'] = [for (final g in raw['Guns']! as List) {...g as Map<String, Object?>}];
+      raw['Identity'] = {...raw['Identity']! as Map<String, Object?>};
+      return raw;
+    }
+
+    final noCardOrTitle = copy();
+    (noCardOrTitle['Identity']! as Map)['PlayerCardID'] = '';
+    (noCardOrTitle['Identity']! as Map)['PlayerTitleID'] = '';
+    expect(hasUnresolvedLoadout(parseLoadout(noCardOrTitle), catalog), isFalse);
+
+    final missingWeapon = copy();
+    ((missingWeapon['Guns']! as List).first as Map)['ID'] = 'unknown-weapon';
+    expect(hasUnresolvedLoadout(parseLoadout(missingWeapon), catalog), isTrue);
+
+    final missingSkin = copy();
+    ((missingSkin['Guns']! as List).first as Map)['SkinID'] = 'unknown-skin';
+    expect(hasUnresolvedLoadout(parseLoadout(missingSkin), catalog), isTrue);
+
+    final missingChroma = copy();
+    ((missingChroma['Guns']! as List).first as Map)['ChromaID'] = 'unknown-chroma';
+    expect(hasUnresolvedLoadout(parseLoadout(missingChroma), catalog), isTrue);
+
+    final missingBuddy = copy();
+    ((missingBuddy['Guns']! as List)[1] as Map)['CharmLevelID'] = 'unknown-buddy';
+    expect(hasUnresolvedLoadout(parseLoadout(missingBuddy), catalog), isTrue);
+
+    final missingCard = copy();
+    (missingCard['Identity']! as Map)['PlayerCardID'] = 'unknown-card';
+    expect(hasUnresolvedLoadout(parseLoadout(missingCard), catalog), isTrue);
+
+    final missingTitle = copy();
+    (missingTitle['Identity']! as Map)['PlayerTitleID'] = 'unknown-title';
+    expect(hasUnresolvedLoadout(parseLoadout(missingTitle), catalog), isTrue);
+  });
 }
