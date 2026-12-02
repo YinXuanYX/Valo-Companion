@@ -868,4 +868,113 @@ void main() {
     expect(fillViews[1]!.lines.any((l) => l.matchId == 'm-fill-shared' && l.detail == DetailState.saved), isTrue);
     expect(http.requests.where((r) => r == '/match-details/v1/matches/m-fill-shared'), hasLength(1));
   });
+
+  group('matchDetailProvider', () {
+    test('throws StateError when signed out', () async {
+      final c = ProviderContainer(overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(File('${dir.path}/missing_account.json')),
+        dioProvider.overrideWithValue(http.dio()),
+      ]);
+      addTearDown(c.dispose);
+
+      await expectLater(c.read(matchDetailProvider('m-1').future), throwsStateError);
+      expect(http.requests, isEmpty);
+    });
+
+    test('file present returns DetailLoaded with no request', () async {
+      final raw = fixtureMatchDetails('match_details_regulation.json', matchId: 'm-cached');
+      final detail = parseMatchDetail(raw)!;
+      await MatchArchive(dir.path, puuid).saveDetail(detail);
+
+      final result = await app().read(matchDetailProvider('m-cached').future);
+      expect(result, DetailLoaded(detail));
+      expect(http.requests, isEmpty);
+    });
+
+    test('missing detail sends one request, saves detail and enriched line, and returns DetailLoaded', () async {
+      final raw = fixtureMatchDetails('match_details_overtime.json', matchId: 'm-lazy');
+      final legacyLine = parseMatch(raw, puuid)!; // detail == none
+      final archive = MatchArchive(dir.path, puuid);
+      await archive.save({'m-lazy': legacyLine}, const {});
+      http.routes['/match-details/v1/matches/m-lazy'] = (200, jsonEncode(raw));
+
+      final result = await app().read(matchDetailProvider('m-lazy').future);
+      final expectedDetail = parseMatchDetail(raw)!;
+      expect(result, DetailLoaded(expectedDetail));
+      expect(http.requests.where((r) => r == '/match-details/v1/matches/m-lazy'), hasLength(1));
+      expect(await archive.loadDetail('m-lazy'), equals(expectedDetail));
+
+      final (lines, _) = await archive.load();
+      expect(lines['m-lazy']!.detail, DetailState.saved);
+      expect(lines['m-lazy']!.mvp, MvpKind.match);
+      expect(lines['m-lazy']!.lobbyAvgTier, 15);
+      expect(lines['m-lazy']!.puuids, hasLength(9));
+    });
+
+    test('404 marks line gone in index and returns DetailGone; subsequent read sends no request', () async {
+      final raw = fixtureMatchDetails('match_details_regulation.json', matchId: 'm-404');
+      final legacyLine = parseMatch(raw, puuid)!;
+      final archive = MatchArchive(dir.path, puuid);
+      await archive.save({'m-404': legacyLine}, const {});
+      http.routes['/match-details/v1/matches/m-404'] = (404, 'Not found');
+
+      final result1 = await app().read(matchDetailProvider('m-404').future);
+      expect(result1, isA<DetailGone>());
+      final goneLine = (result1 as DetailGone).line;
+      expect(goneLine, isNotNull);
+      expect(goneLine!.detail, DetailState.gone);
+      expect(http.requests.where((r) => r == '/match-details/v1/matches/m-404'), hasLength(1));
+
+      final (lines, _) = await archive.load();
+      expect(lines['m-404']!.detail, DetailState.gone);
+
+      // Next read returns DetailGone(line) without hitting Riot.
+      http.requests.clear();
+      final result2 = await app().read(matchDetailProvider('m-404').future);
+      expect(result2, DetailGone(goneLine));
+      expect(http.requests, isEmpty);
+
+      // Missing line that 404s returns DetailGone(null).
+      http.routes['/match-details/v1/matches/m-unindexed-404'] = (404, 'Not found');
+      final result3 = await app().read(matchDetailProvider('m-unindexed-404').future);
+      expect(result3, const DetailGone(null));
+    });
+
+    test('rethrows 429 and 403 without retry and shares in-flight map with StatsController', () async {
+      http.routes['/match-details/v1/matches/m-429'] = (429, 'Rate limited');
+      await expectLater(app().read(matchDetailProvider('m-429').future), throwsA(isA<RiotRateLimited>()));
+      expect(http.requests.where((r) => r == '/match-details/v1/matches/m-429'), hasLength(1));
+
+      http.routes['/match-details/v1/matches/m-403'] = (403, 'Forbidden');
+      await expectLater(app().read(matchDetailProvider('m-403').future), throwsA(isA<RiotForbidden>()));
+      expect(http.requests.where((r) => r == '/match-details/v1/matches/m-403'), hasLength(1));
+
+      // Shares matchRequestsProvider with StatsController.
+      http.requests.clear();
+      final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+      final raw = fixtureMatchDetails('match_details_regulation.json', matchId: 'm-inflight', startMillis: startMillis);
+      http.routes['/match-history/v1/history/puuid-1'] = (
+        200,
+        jsonEncode({
+          'Total': 1,
+          'History': [
+            {'MatchID': 'm-inflight', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+          ],
+        }),
+      );
+      http.routes['/match-details/v1/matches/m-inflight'] = (200, jsonEncode(raw));
+      final delayedDio = Dio()..httpClientAdapter = _DelayedHttp(http, const Duration(milliseconds: 20));
+      final c = app(dio: delayedDio);
+
+      final (view, detailResult) = await (
+        fetchStats(c, const StatsQuery(StatsQueue.competitive, RecentRange(1))),
+        c.read(matchDetailProvider('m-inflight').future),
+      ).wait;
+
+      expect(view!.lines.single.matchId, 'm-inflight');
+      expect(detailResult, DetailLoaded(parseMatchDetail(raw)!));
+      expect(http.requests.where((r) => r == '/match-details/v1/matches/m-inflight'), hasLength(1));
+    });
+  });
 }

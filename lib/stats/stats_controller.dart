@@ -343,3 +343,72 @@ class StatsController extends AsyncNotifier<StatsView?> {
   Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, QueueHistory> history) =>
       _archive(puuid).save(lines, history);
 }
+
+/// Result of loading a match's pruned detail on demand.
+sealed class MatchDetailResult {
+  const MatchDetailResult();
+}
+
+final class DetailLoaded extends MatchDetailResult {
+  const DetailLoaded(this.detail);
+  final MatchDetail detail;
+
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is DetailLoaded && other.detail == detail;
+
+  @override
+  int get hashCode => detail.hashCode;
+}
+
+final class DetailGone extends MatchDetailResult {
+  const DetailGone(this.line);
+  final MatchLine? line;
+
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is DetailGone && other.line == line;
+
+  @override
+  int get hashCode => line.hashCode;
+}
+
+/// Loads one match's pruned detail from [MatchArchive], or fetches it once from Riot if not yet archived.
+final matchDetailProvider = FutureProvider.autoDispose.family<MatchDetailResult, String>((ref, matchId) async {
+  final session = ref.watch(authProvider);
+  if (session is! SignedIn) throw StateError('Not signed in');
+  final puuid = session.account.puuid.value;
+
+  final filesDir = ref.read(filesDirProvider);
+  final client = ref.read(riotClientProvider);
+  final inFlight = ref.read(matchRequestsProvider);
+
+  final archive = MatchArchive(filesDir, puuid);
+  final cached = await archive.loadDetail(matchId);
+  if (cached != null) return DetailLoaded(cached);
+
+  final (lines, _) = await archive.load();
+  final line = lines[matchId];
+  if (line != null && line.detail == DetailState.gone) {
+    return DetailGone(line);
+  }
+
+  try {
+    final raw = await _fetchMatchDetailsRaw(client, inFlight, matchId);
+    if (raw is! Map<String, dynamic>) throw const FormatException('Invalid match detail payload');
+    final (:detail, line: parsedLine) = await _parseAndSaveMatch(archive, puuid, raw);
+    if (detail == null) throw const FormatException('Empty match detail payload');
+    final updated = parsedLine ?? line?.withDetail(detail, puuid);
+    if (updated != null) {
+      await archive.save({matchId: updated}, const {});
+    }
+    return DetailLoaded(detail);
+  } on RiotHttpError catch (e) {
+    if (e.status == 404) {
+      final goneLine = line?.withDetailState(DetailState.gone);
+      if (goneLine != null) {
+        await archive.save({matchId: goneLine}, const {});
+      }
+      return DetailGone(goneLine);
+    }
+    rethrow;
+  }
+});
