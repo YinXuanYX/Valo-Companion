@@ -1,15 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/catalog/store.dart';
-import 'package:valo_companion/main.dart';
-
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/main.dart';
+import 'package:valo_companion/platform.dart';
 import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import 'support/fake_http.dart';
@@ -19,6 +20,7 @@ void main() {
   late Directory dir;
   setUp(() => dir = Directory.systemTemp.createTempSync('shell_test'));
   tearDown(() {
+    openTabRequest.value = null;
     FakeHttp.closeAll();
     deleteTempDir(dir);
   });
@@ -88,5 +90,50 @@ void main() {
     expect(find.widgetWithText(AppBar, 'Player'), findsOneWidget);
     expect(find.widgetWithText(AppBar, '#TAG'), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'SIGN IN'), findsNothing);
+  });
+
+  testWidgets('openTabRequest for shop returns to Shop from another tab or open sheet', (tester) async {
+    await tester.pumpWidget(app());
+
+    await tester.tap(find.text('COLLECTION'));
+    await tester.pump();
+    expect(find.text('Sign in to see your daily shop.').hitTestable(), findsNothing);
+    expect(find.text('Sign in to see what your skins are worth.').hitTestable(), findsOneWidget);
+
+    openTabRequest.value = 'shop';
+    await tester.pump();
+    expect(openTabRequest.value, isNull);
+    expect(find.text('Sign in to see your daily shop.').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('LOADOUT'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Not signed in'), findsOneWidget);
+
+    openTabRequest.value = 'shop';
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Not signed in'), findsNothing);
+    expect(find.text('Sign in to see your daily shop.').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('incoming openTab platform call updates openTabRequest and selects Shop', (tester) async {
+    initPlatformHandlers();
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('valo/platform'), null));
+
+    await tester.pumpWidget(app());
+    await tester.tap(find.text('COLLECTION'));
+    await tester.pump();
+    expect(find.text('Sign in to see your daily shop.').hitTestable(), findsNothing);
+
+    final codec = const StandardMethodCodec();
+    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'valo/platform',
+      codec.encodeMethodCall(const MethodCall('openTab', 'shop')),
+      (_) {},
+    );
+    await tester.pump();
+    expect(find.text('Sign in to see your daily shop.').hitTestable(), findsOneWidget);
   });
 }

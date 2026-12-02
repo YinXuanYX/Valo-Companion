@@ -6,6 +6,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +23,25 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingPermission: MethodChannel.Result? = null
+    private var platformChannel: MethodChannel? = null
+    private var pendingTab: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleTabIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleTabIntent(intent)
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        flushPendingTab()
+    }
 
     override fun onResume() {
         super.onResume()
@@ -34,9 +56,14 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Values and system calls Dart can't reach without plugins (path_provider needs NDK 28).
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform").setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform")
+        platformChannel = channel
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "filesDir" -> result.success(filesDir.absolutePath)
+                "filesDir" -> {
+                    result.success(filesDir.absolutePath)
+                    flushPendingTab()
+                }
                 // Readable over USB with plain `adb pull` (DIAG builds save Riot payloads here).
                 "externalFilesDir" -> result.success(getExternalFilesDir(null)?.absolutePath)
                 "scheduleShopCheck" -> {
@@ -82,5 +109,36 @@ class MainActivity : FlutterActivity() {
         if (requestCode != NOTIFICATIONS_REQUEST) return
         pendingPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         pendingPermission = null
+    }
+
+    private fun handleTabIntent(intent: Intent?) {
+        val tab = intent?.getStringExtra("openTab") ?: return
+        intent.removeExtra("openTab")
+        sendOpenTab(tab)
+    }
+
+    private fun sendOpenTab(tab: String) {
+        val channel = platformChannel
+        if (channel == null) {
+            pendingTab = tab
+            return
+        }
+        channel.invokeMethod(
+            "openTab",
+            tab,
+            object : MethodChannel.Result {
+                override fun success(result: Any?) {}
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
+                override fun notImplemented() {
+                    pendingTab = tab
+                }
+            },
+        )
+    }
+
+    private fun flushPendingTab() {
+        val tab = pendingTab ?: return
+        pendingTab = null
+        mainHandler.post { sendOpenTab(tab) }
     }
 }
