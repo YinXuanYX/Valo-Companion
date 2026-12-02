@@ -141,7 +141,7 @@ Future<void> writeShopWidget({
     try {
       await redraw();
     } on MissingPluginException {
-      // Native handler is added in a later PR.
+      // No widget code on this platform.
     } on PlatformException {
       // Best effort.
     }

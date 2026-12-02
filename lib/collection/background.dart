@@ -75,7 +75,6 @@ Future<CheckResult> runShopCheck({
   required Notify notify,
   required DateTime now,
   bool ignoreCache = false,
-  Future<void> Function()? redraw,
 }) async {
   final alerts = await container.read(alertsProvider.future);
   final session = container.read(authProvider);
@@ -89,15 +88,11 @@ Future<CheckResult> runShopCheck({
       ? ((outcome: const Skipped('shop already loaded'), nextRun: nextCheckAfter(lastReset)), const <String>[])
       : await _fetchAndAnnounce(container, alerts, notify, lastReset, now, refetch: ignoreCache);
   await container.read(alertsProvider.notifier).recordCheck(at: now, result: describeCheck(result.outcome), announced: announced);
-  await _writeWidgetFromCheck(container, result.outcome, redraw);
+  await _writeWidgetFromCheck(container, result.outcome);
   return result;
 }
 
-Future<void> _writeWidgetFromCheck(
-  ProviderContainer container,
-  CheckOutcome outcome,
-  Future<void> Function()? redraw,
-) async {
+Future<void> _writeWidgetFromCheck(ProviderContainer container, CheckOutcome outcome) async {
   try {
     final WidgetSnapshot snapshot;
     switch (outcome) {
@@ -140,7 +135,7 @@ Future<void> _writeWidgetFromCheck(
       filesDir: container.read(filesDirProvider),
       snapshot: snapshot,
       dio: container.read(dioProvider),
-      redraw: redraw ?? container.read(shopWidgetRedrawProvider),
+      redraw: container.read(shopWidgetRedrawProvider),
     );
   } on Object {
     // A widget failure never changes the check's outcome or its next run.
@@ -247,7 +242,6 @@ Future<void> backgroundCheck() async {
         notify: (id, title, body) => _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body}),
         now: DateTime.now(),
         ignoreCache: force,
-        redraw: () => _channel.invokeMethod('updateShopWidget'),
       ))
           .nextRun;
     } finally {
