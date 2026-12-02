@@ -15,6 +15,8 @@ abstract final class Palette {
   static const night = Color(0xFF9D7BFF); // Night Market accent
   static const success = Color(0xFF4FE3A8);
   static const teal = Color(0xFF55C7B7); // second chart series
+  static const amber = Color(0xFFF5B841); // party stripe accent
+  static const sky = Color(0xFF5AA9FF); // party stripe accent
   static const redWash = Color(0x33FF4655); // error banner fill
 }
 

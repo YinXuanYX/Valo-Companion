@@ -7,7 +7,9 @@ import '../stats/model.dart';
 import 'flip_card.dart';
 import 'images.dart';
 import 'labels.dart';
+import 'match_detail_page.dart';
 import 'theme.dart';
+import 'ui.dart';
 
 /// Formats [start] relative to [now] for match list cards.
 String relativeMatchTime(DateTime start, DateTime now) {
@@ -65,9 +67,15 @@ class MatchCard extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: SizedBox(
-        height: cardHeight,
-        child: Container(
+      child: Pressable(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MatchDetailPage(matchId: line.matchId, line: line),
+          ),
+        ),
+        child: SizedBox(
+          height: cardHeight,
+          child: Container(
           clipBehavior: Clip.antiAlias,
           decoration: const ShapeDecoration(
             color: Palette.panel,
@@ -214,6 +222,7 @@ class MatchCard extends ConsumerWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
