@@ -305,10 +305,7 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
                     ),
                   ),
                   if (lobbyRank?.icon case final rankIcon?)
-                    Tooltip(
-                      message: lobbyRank!.name,
-                      child: SkinImage(rankIcon, width: 34, height: 34),
-                    ),
+                    _LobbyAvg(name: lobbyRank!.name, icon: rankIcon),
                 ],
               ),
               const SizedBox(height: 8),
@@ -592,10 +589,7 @@ class _TwoTeamHeader extends StatelessWidget {
                 ),
               ),
               if (lobbyRank?.icon case final rankIcon?)
-                Tooltip(
-                  message: lobbyRank!.name,
-                  child: SkinImage(rankIcon, width: 34, height: 34),
-                ),
+                _LobbyAvg(name: lobbyRank!.name, icon: rankIcon),
             ],
           ),
           const SizedBox(height: 8),
@@ -696,4 +690,20 @@ class _DetailTabBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The lobby's average rank, labelled so it is not read as your own.
+class _LobbyAvg extends StatelessWidget {
+  const _LobbyAvg({required this.name, required this.icon});
+  final String name, icon;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Lobby average: $name',
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SkinImage(icon, width: 30, height: 30),
+          const SizedBox(height: 2),
+          Text('LOBBY AVG', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Palette.muted, fontSize: 9)),
+        ]),
+      );
 }

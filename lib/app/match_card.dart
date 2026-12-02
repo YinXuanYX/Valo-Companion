@@ -53,7 +53,8 @@ class MatchCard extends ConsumerWidget {
     final timeLabel = relativeMatchTime(line.start, now);
 
     final agent = catalog?.agents[line.agentId];
-    final rank = line.lobbyAvgTier == null ? null : catalog?.ranks[line.lobbyAvgTier];
+    // Your rank at match time; the lobby average lives on the detail screen, labelled.
+    final rank = (line.myTier ?? 0) == 0 ? null : catalog?.ranks[line.myTier];
 
     final totalHits = line.headshots + line.bodyshots + line.legshots;
     final hsText = totalHits == 0 ? '—' : '${((line.headshots / totalHits) * 100).round()}%';
@@ -120,7 +121,7 @@ class MatchCard extends ConsumerWidget {
                               const Spacer(),
                               if (rank?.icon case final rankIcon?) ...[
                                 Tooltip(
-                                  message: rank!.name,
+                                  message: 'Your rank: ${rank!.name}',
                                   child: SkinImage(rankIcon, width: 22, height: 22),
                                 ),
                                 const SizedBox(width: 8),

@@ -41,6 +41,7 @@ void main() {
     int legshots = 2,
     MvpKind mvp = MvpKind.none,
     int? lobbyAvgTier,
+    int? myTier,
     int? placement,
   }) =>
       MatchLine(
@@ -69,6 +70,7 @@ void main() {
         defuses: 1,
         mvp: mvp,
         lobbyAvgTier: lobbyAvgTier,
+        myTier: myTier,
         placement: placement,
       );
 
@@ -90,7 +92,7 @@ void main() {
     expect(relativeMatchTime(older, now), dayMonth(older));
   });
 
-  testWidgets('renders a win with map art, score, K/D/A, ACS, HS%, MVP tag, and lobby rank icon', (tester) async {
+  testWidgets('renders a win with map art, score, K/D/A, ACS, HS%, MVP tag, and your rank icon', (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -98,7 +100,7 @@ void main() {
     final line = makeLine(
       outcome: MatchOutcome.win,
       mvp: MvpKind.match,
-      lobbyAvgTier: rank.tier,
+      myTier: rank.tier,
     );
 
     await tester.pumpWidget(wrap(line));
@@ -174,7 +176,7 @@ void main() {
     expect(find.text('HS%'), findsOneWidget);
   });
 
-  testWidgets('renders an older line with no MVP tag and no lobby rank icon', (tester) async {
+  testWidgets('renders an older line with no MVP tag and no rank icon', (tester) async {
     await tester.pumpWidget(wrap(makeLine(
       mvp: MvpKind.none,
       lobbyAvgTier: null,
