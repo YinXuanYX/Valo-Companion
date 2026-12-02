@@ -466,6 +466,9 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     final reset = widget.resetAt;
     final canPin = ref.watch(canPinShopWidgetProvider).value == true;
     final hasWidget = ref.watch(hasShopWidgetProvider).value;
+    final showPinButton = canPin && hasWidget == false;
+    final manufacturer = (ref.watch(deviceManufacturerProvider).value ?? '').trim().toLowerCase();
+    final isXiaomi = manufacturer == 'xiaomi' || manufacturer == 'redmi' || manufacturer == 'poco';
     final status = [
       if (last != null)
         'Last check ${_sameDay(last) ? '' : '${dayMonth(last)} '}${clockTime(last)} · ${alerts.lastResult ?? ''}',
@@ -527,7 +530,7 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
             child: const Text('BATTERY SETTINGS'),
           ),
         ],
-        if (canPin && hasWidget == false) ...[
+        if (showPinButton) ...[
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.only(right: 6),
@@ -539,6 +542,16 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
                 icon: const Icon(Icons.widgets_outlined, size: 18),
                 label: const Text('ADD WIDGET TO HOME SCREEN'),
               ),
+            ),
+          ),
+        ],
+        if (isXiaomi) ...[
+          SizedBox(height: showPinButton ? 8 : 10),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(
+              "Xiaomi's home screen may only redraw this widget after it restarts.",
+              style: t.bodySmall,
             ),
           ),
         ],

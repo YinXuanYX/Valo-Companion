@@ -17,6 +17,7 @@ import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/main.dart';
 import 'package:valo_companion/owned/model.dart';
 import 'package:valo_companion/owned/owned_controller.dart';
+import 'package:valo_companion/platform.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
 import 'package:valo_companion/shop/widget_snapshot.dart';
@@ -290,5 +291,50 @@ void main() {
     await tester.pump();
     expect(canPinReads, greaterThan(readsBeforeResume));
     expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
+  });
+
+  testWidgets('Xiaomi widget lag caption shows only for xiaomi, redmi, or poco manufacturers', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 900 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    const caption = "Xiaomi's home screen may only redraw this widget after it restarts.";
+
+    for (final brand in ['Xiaomi', 'Redmi', 'POCO']) {
+      await pump(tester, extra: [
+        canPinShopWidgetProvider.overrideWith((_) async => true),
+        hasShopWidgetProvider.overrideWith((_) async => false),
+        deviceManufacturerProvider.overrideWith((_) async => brand),
+      ]);
+      expect(find.text('ADD WIDGET TO HOME SCREEN'), findsOneWidget);
+      expect(find.text(caption), findsOneWidget, reason: 'expected caption for $brand');
+      expect(
+        tester.getTopLeft(find.text(caption)).dy,
+        greaterThan(tester.getBottomLeft(find.text('ADD WIDGET TO HOME SCREEN')).dy),
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    for (final brand in ['Google', 'samsung', '']) {
+      await pump(tester, extra: [
+        canPinShopWidgetProvider.overrideWith((_) async => true),
+        hasShopWidgetProvider.overrideWith((_) async => false),
+        deviceManufacturerProvider.overrideWith((_) async => brand),
+      ]);
+      expect(find.text(caption), findsNothing, reason: 'unexpected caption for $brand');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  test('deviceManufacturer reads the platform channel and falls back to empty string', () async {
+    expect(await deviceManufacturer(), '');
+
+    const channel = MethodChannel('valo/platform');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => call.method == 'manufacturer' ? 'Xiaomi' : null);
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    expect(await deviceManufacturer(), 'Xiaomi');
   });
 }

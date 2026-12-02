@@ -154,6 +154,9 @@ final canPinShopWidgetProvider = FutureProvider<bool>((ref) => canPinShopWidget(
 /// Asks Android to pin the shop widget; overridden in widget tests.
 final requestPinShopWidgetProvider = Provider<Future<bool> Function()>((ref) => requestPinShopWidget);
 
+/// Device manufacturer (e.g. "Xiaomi"); overridden in widget tests.
+final deviceManufacturerProvider = FutureProvider<String>((ref) => deviceManufacturer());
+
 /// Foreground only: while the background check is on, keeps it booked for just after the loaded shop's reset.
 /// Booking replaces the one pending job, so running again is harmless.
 final alertScheduleProvider = Provider<void>((ref) {

@@ -71,6 +71,7 @@ class MainActivity : FlutterActivity() {
                 "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
                 "canPinShopWidget" -> result.success(canPinShopWidget())
                 "requestPinShopWidget" -> result.success(requestPinShopWidget())
+                "manufacturer" -> result.success(Build.MANUFACTURER)
                 else -> result.notImplemented()
             }
         }
