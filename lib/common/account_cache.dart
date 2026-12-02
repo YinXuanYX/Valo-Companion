@@ -8,8 +8,7 @@ enum AccountCache {
   ownedAccessories('owned_accessories.json'),
   offers('offers.json'),
   profile('profile.json'),
-  reveals('reveals.json'),
-  matches('matches.json');
+  reveals('reveals.json');
 
   const AccountCache(this.file);
   final String file;

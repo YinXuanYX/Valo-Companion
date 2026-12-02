@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +6,9 @@ import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
-import '../common/account_cache.dart';
-import '../common/json_cache.dart';
 import '../common/providers.dart';
 import '../riot/providers.dart';
+import 'archive.dart';
 import 'model.dart';
 
 final class StatsView {
@@ -26,13 +24,6 @@ final class StatsView {
   final int loaded;
   final int total;
   final Object? error;
-}
-
-final class _QueueHistory {
-  _QueueHistory({required this.fetchedAt, required this.ids, required this.starts});
-  final DateTime fetchedAt;
-  final List<String> ids;
-  final List<int> starts; // ms
 }
 
 /// Match-details requests in flight, so overlapping queries (this act and all matches) send each one once.
@@ -64,7 +55,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
   DateTime? _lastFetchedHistory;
   bool _forceHistoryRefetch = false;
 
-  JsonCache get _cache => JsonCache(File('${ref.read(filesDirProvider)}/${AccountCache.matches.file}'));
+  MatchArchive _archive(String puuid) => MatchArchive(ref.read(filesDirProvider), puuid);
   DateTime _now() => ref.read(clockProvider)();
 
   @override
@@ -73,7 +64,9 @@ class StatsController extends AsyncNotifier<StatsView?> {
     if (session is! SignedIn) return null;
     final puuid = session.account.puuid.value;
 
-    final (cachedLines, cachedHistory) = await _loadCache(puuid);
+    final filesDir = ref.read(filesDirProvider);
+    await MatchArchive.migrateLegacy(filesDir);
+    final (cachedLines, cachedHistory) = await MatchArchive(filesDir, puuid).load();
 
     final client = ref.read(riotClientProvider);
     final inFlight = ref.read(_matchRequestsProvider);
@@ -147,7 +140,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
       }
 
       if (historyError == null) {
-        cachedHistory[query.queue.id] = _QueueHistory(fetchedAt: _now(), ids: ids, starts: starts);
+        cachedHistory[query.queue.id] = QueueHistory(fetchedAt: _now(), ids: ids, starts: starts);
         _lastFetchedHistory = _now();
       }
     }
@@ -202,16 +195,18 @@ class StatsController extends AsyncNotifier<StatsView?> {
         final raw = await (inFlight[id] ??= client.get('/match-details/v1/matches/$id').whenComplete(() {
           inFlight.remove(id);
         }));
+        if (!ref.mounted) return null;
         if (raw is Map<String, dynamic>) {
           final line = parseMatch(raw, puuid);
           if (line != null) cachedLines[id] = line;
         }
         loaded++;
         await _saveCache(puuid, cachedLines, cachedHistory);
+        if (!ref.mounted) return null;
         state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total));
       } catch (e) {
         fetchError = e;
-        await _saveCache(puuid, cachedLines, cachedHistory);
+        if (ref.mounted) await _saveCache(puuid, cachedLines, cachedHistory);
         break;
       }
     }
@@ -232,67 +227,12 @@ class StatsController extends AsyncNotifier<StatsView?> {
     return null;
   }
 
-  Future<(Map<String, MatchLine>, Map<String, _QueueHistory>)> _loadCache(String currentPuuid) async {
-    final cached = await _cache.read();
-    if (cached == null || cached.owner != currentPuuid || cached.data is! Map) {
-      return (<String, MatchLine>{}, <String, _QueueHistory>{});
-    }
-
-    final data = cached.data as Map<String, dynamic>;
-    final linesData = (data['lines'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final lines = <String, MatchLine>{
-      for (final MapEntry(:key, :value) in linesData.entries)
-        if (value is Map) key: MatchLine.fromJson(value.cast<String, dynamic>()),
-    };
-
-    final historyData = (data['history'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final history = <String, _QueueHistory>{
-      for (final MapEntry(:key, :value) in historyData.entries)
-        if (value is Map)
-          key: _QueueHistory(
-            fetchedAt: DateTime.tryParse(value['fetchedAt'] as String? ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0),
-            ids: (value['ids'] as List?)?.cast<String>() ?? const [],
-            starts: (value['starts'] as List?)?.map((n) => (n as num).toInt()).toList() ?? const [],
-          ),
-    };
-
-    return (lines, history);
-  }
-
   static Future<void> _writes = Future.value();
 
-  /// Every query's controller shares matches.json, so writes queue up and merge with what is on disk first.
-  Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, _QueueHistory> history) {
-    final write = _writes.then((_) => _mergeAndWrite(puuid, lines, history));
+  /// Every query's controller shares one archive per account, so writes queue up and merge with disk first.
+  Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, QueueHistory> history) {
+    final write = _writes.then((_) => _archive(puuid).save(lines, history));
     _writes = write.catchError((Object _) {});
     return write;
-  }
-
-  Future<void> _mergeAndWrite(String puuid, Map<String, MatchLine> lines, Map<String, _QueueHistory> history) async {
-    final (diskLines, diskHistory) = await _loadCache(puuid);
-    for (final e in diskLines.entries) {
-      lines.putIfAbsent(e.key, () => e.value);
-    }
-    for (final e in diskHistory.entries) {
-      final mine = history[e.key];
-      if (mine == null || e.value.fetchedAt.isAfter(mine.fetchedAt)) history[e.key] = e.value;
-    }
-    final now = _now();
-    await _cache.write(CacheEntry(
-      owner: puuid,
-      fetchedAt: now,
-      expiresAt: null, // MatchLines are immutable
-      data: {
-        'lines': {for (final e in lines.entries) e.key: e.value.toJson()},
-        'history': {
-          for (final e in history.entries)
-            e.key: {
-              'fetchedAt': e.value.fetchedAt.toIso8601String(),
-              'ids': e.value.ids,
-              'starts': e.value.starts,
-            },
-        },
-      },
-    ));
   }
 }
