@@ -504,8 +504,6 @@ void main() {
     expect(line.mvp, MvpKind.match);
     expect(line.lobbyAvgTier, 15);
     expect(line.durationMs, 2799348);
-    expect(line.puuids, hasLength(9));
-    expect(line.puuids, isNot(contains('puuid-1')));
     expect(line.placement, isNull);
     expect(line.detail, DetailState.saved);
 
@@ -536,7 +534,6 @@ void main() {
     expect(view!.lines, hasLength(1));
     expect(view.lines.single.placement, 8);
     expect(view.lines.single.mvp, MvpKind.none);
-    expect(view.lines.single.puuids, hasLength(11));
     expect(view.lines.single.detail, DetailState.saved);
 
     // Match MVP in Deathmatch gets MvpKind.match and placement 1.
@@ -769,7 +766,6 @@ void main() {
     expect(http.requests.where((r) => r.startsWith('/match-details/')), isEmpty);
     expect(view.lines.single.detail, DetailState.saved);
     expect(view.lines.single.lobbyAvgTier, 12);
-    expect(view.lines.single.puuids, hasLength(9));
 
     final (savedLines, _) = await archive.load();
     expect(savedLines['m-disk']!.detail, DetailState.saved);
@@ -784,7 +780,6 @@ void main() {
       ..remove('mvp')
       ..remove('lobbyAvgTier')
       ..remove('durationMs')
-      ..remove('puuids')
       ..remove('placement')
       ..remove('detail')
       ..['won'] = false
@@ -909,7 +904,6 @@ void main() {
       expect(lines['m-lazy']!.detail, DetailState.saved);
       expect(lines['m-lazy']!.mvp, MvpKind.match);
       expect(lines['m-lazy']!.lobbyAvgTier, 15);
-      expect(lines['m-lazy']!.puuids, hasLength(9));
     });
 
     test('404 marks line gone in index and returns DetailGone; subsequent read sends no request', () async {

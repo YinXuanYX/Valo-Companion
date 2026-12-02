@@ -84,15 +84,6 @@ final _mvpByName = MvpKind.values.asNameMap();
 final _detailByName = DetailState.values.asNameMap();
 const _unset = Object();
 
-bool _listEquals<T>(List<T> a, List<T> b) {
-  if (identical(a, b)) return true;
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}
-
 /// The signed-in player's numbers for ONE match.
 final class MatchLine {
   const MatchLine({
@@ -122,7 +113,6 @@ final class MatchLine {
     this.mvp = MvpKind.none,
     this.lobbyAvgTier,
     this.durationMs,
-    this.puuids = const [],
     this.placement,
     this.detail = DetailState.none,
   });
@@ -153,7 +143,6 @@ final class MatchLine {
   final MvpKind mvp;
   final int? lobbyAvgTier;
   final int? durationMs;
-  final List<String> puuids;
   final int? placement;
   final DetailState detail;
 
@@ -161,10 +150,6 @@ final class MatchLine {
   MatchLine withDetail(MatchDetail d, String puuid) {
     final idx = d.indexOf(puuid);
     final mvp = idx != null ? d.mvpOf(idx) : MvpKind.none;
-    final puuids = List<String>.unmodifiable([
-      for (final p in d.players)
-        if (p.puuid != puuid) p.puuid,
-    ]);
     int? placement;
     if (!d.isTwoTeam && idx != null) {
       final teamId = d.players[idx].teamId;
@@ -179,7 +164,6 @@ final class MatchLine {
       mvp: mvp,
       lobbyAvgTier: d.lobbyAvgTier,
       durationMs: d.durationMs,
-      puuids: puuids,
       placement: placement,
       detail: DetailState.saved,
     );
@@ -192,7 +176,6 @@ final class MatchLine {
     MvpKind? mvp,
     Object? lobbyAvgTier = _unset,
     Object? durationMs = _unset,
-    List<String>? puuids,
     Object? placement = _unset,
     DetailState? detail,
   }) =>
@@ -223,7 +206,6 @@ final class MatchLine {
         mvp: mvp ?? this.mvp,
         lobbyAvgTier: identical(lobbyAvgTier, _unset) ? this.lobbyAvgTier : lobbyAvgTier as int?,
         durationMs: identical(durationMs, _unset) ? this.durationMs : durationMs as int?,
-        puuids: puuids ?? this.puuids,
         placement: identical(placement, _unset) ? this.placement : placement as int?,
         detail: detail ?? this.detail,
       );
@@ -255,7 +237,6 @@ final class MatchLine {
         'mvp': mvp.name,
         if (lobbyAvgTier != null) 'lobbyAvgTier': lobbyAvgTier,
         if (durationMs != null) 'durationMs': durationMs,
-        'puuids': puuids,
         if (placement != null) 'placement': placement,
         'detail': detail.name,
       };
@@ -276,10 +257,6 @@ final class MatchLine {
     }
     final mvpName = json['mvp'] as String?;
     final mvp = mvpName == null ? MvpKind.none : (_mvpByName[mvpName] ?? MvpKind.none);
-    final puuidsRaw = json['puuids'];
-    final puuids = puuidsRaw is List
-        ? List<String>.unmodifiable([for (final p in puuidsRaw) if (p is String) p])
-        : const <String>[];
     final detailName = json['detail'] as String?;
     final detail = detailName == null ? DetailState.none : (_detailByName[detailName] ?? DetailState.none);
     return MatchLine(
@@ -309,7 +286,6 @@ final class MatchLine {
       mvp: mvp,
       lobbyAvgTier: (json['lobbyAvgTier'] as num?)?.toInt(),
       durationMs: (json['durationMs'] as num?)?.toInt(),
-      puuids: puuids,
       placement: (json['placement'] as num?)?.toInt(),
       detail: detail,
     );
@@ -345,7 +321,6 @@ final class MatchLine {
           other.mvp == mvp &&
           other.lobbyAvgTier == lobbyAvgTier &&
           other.durationMs == durationMs &&
-          _listEquals(other.puuids, puuids) &&
           other.placement == placement &&
           other.detail == detail;
 
@@ -369,7 +344,6 @@ final class MatchLine {
           mvp,
           lobbyAvgTier,
           durationMs,
-          Object.hashAll(puuids),
           placement,
           detail,
         ),

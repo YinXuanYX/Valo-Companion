@@ -213,14 +213,12 @@ void main() {
         ..remove('mvp')
         ..remove('lobbyAvgTier')
         ..remove('durationMs')
-        ..remove('puuids')
         ..remove('placement')
         ..remove('detail');
       final line = MatchLine.fromJson(legacy);
       expect(line.mvp, MvpKind.none);
       expect(line.lobbyAvgTier, isNull);
       expect(line.durationMs, isNull);
-      expect(line.puuids, isEmpty);
       expect(line.placement, isNull);
       expect(line.detail, DetailState.none);
     });
@@ -235,8 +233,6 @@ void main() {
       expect(regLine.mvp, MvpKind.none);
       expect(regLine.lobbyAvgTier, 12);
       expect(regLine.durationMs, 2419270);
-      expect(regLine.puuids, hasLength(9));
-      expect(regLine.puuids, isNot(contains('puuid-1')));
       expect(regLine.placement, isNull);
       expect(regLine.detail, DetailState.saved);
       final regRestored = MatchLine.fromJson(regLine.toJson());
@@ -254,7 +250,6 @@ void main() {
       final dmLine = parseMatch(dmRaw, 'puuid-1')!.withDetail(dmDetail, 'puuid-1');
       expect(dmLine.placement, 8);
       expect(dmLine.mvp, MvpKind.none);
-      expect(dmLine.puuids, hasLength(11));
       expect(dmLine.lobbyAvgTier, isNull);
       expect(dmLine.detail, DetailState.saved);
 
@@ -262,12 +257,6 @@ void main() {
       expect(dmWinner.placement, 1);
       expect(dmWinner.mvp, MvpKind.match);
 
-      final differentPuuids = MatchLine.fromJson({
-        ...regLine.toJson(),
-        'puuids': ['other-only'],
-      });
-      expect(differentPuuids, isNot(equals(regLine)));
-      expect(differentPuuids.hashCode, isNot(equals(regLine.hashCode)));
       expect(regLine.withDetailState(DetailState.gone).detail, DetailState.gone);
     });
   });
