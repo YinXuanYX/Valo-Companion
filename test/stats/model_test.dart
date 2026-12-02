@@ -16,7 +16,7 @@ void main() {
       expect(line.seasonId, 'd816f426-48ea-f052-117f-9697a155b319');
       expect(line.mapId, '/Game/Maps/Ascent/Ascent');
       expect(line.agentId, 'add6443a-41bd-e414-f6ad-e58d267f4e95');
-      expect(line.won, isTrue);
+      expect(line.outcome, MatchOutcome.win);
       expect(line.roundsPlayed, 3);
       expect(line.roundsWon, 2);
       expect(line.roundsLost, 1);
@@ -54,8 +54,11 @@ void main() {
     test('serializes and deserializes cleanly through toJson/fromJson', () {
       final line = parseMatch(fixtureJson, 'p1')!;
       final json = line.toJson();
+      expect(json['outcome'], 'win');
+      expect(json.containsKey('won'), isFalse);
       final restored = MatchLine.fromJson(json);
       expect(restored, equals(line));
+      expect(restored.hashCode, equals(line.hashCode));
     });
 
     Map<String, dynamic> buildMatchDetails({
@@ -101,7 +104,7 @@ void main() {
       );
 
       final line = parseMatch(details, 'p1')!;
-      expect(line.won, isFalse);
+      expect(line.outcome, MatchOutcome.draw);
       expect(line.roundsWon, 13);
       expect(line.roundsLost, 13);
       expect(line.toJson()['outcome'], 'draw');
@@ -118,7 +121,7 @@ void main() {
       );
 
       final line = parseMatch(details, 'p1')!;
-      expect(line.won, isFalse);
+      expect(line.outcome, MatchOutcome.draw);
       expect(line.roundsWon, 14);
       expect(line.roundsLost, 14);
       expect(line.toJson()['outcome'], 'draw');
@@ -135,7 +138,7 @@ void main() {
       );
 
       final line = parseMatch(details, 'p1')!;
-      expect(line.won, isTrue);
+      expect(line.outcome, MatchOutcome.win);
       expect(line.roundsWon, 15);
       expect(line.roundsLost, 13);
       expect(line.toJson()['outcome'], 'win');
@@ -152,7 +155,7 @@ void main() {
       );
 
       final line = parseMatch(details, 'p1')!;
-      expect(line.won, isFalse);
+      expect(line.outcome, MatchOutcome.loss);
       expect(line.roundsWon, 11);
       expect(line.roundsLost, 13);
       expect(line.toJson()['outcome'], 'loss');
@@ -162,16 +165,46 @@ void main() {
       final base = parseMatch(fixtureJson, 'p1')!.toJson()..remove('outcome');
       final drawJson = {...base, 'matchId': 'legacy-draw', 'won': false, 'roundsWon': 13, 'roundsLost': 13};
       final winJson = {...base, 'matchId': 'legacy-win', 'won': true, 'roundsWon': 13, 'roundsLost': 7};
+      final lossJson = {...base, 'matchId': 'legacy-loss', 'won': false, 'roundsWon': 11, 'roundsLost': 13};
 
       final drawLine = MatchLine.fromJson(drawJson);
-      expect(drawLine.won, isFalse);
+      expect(drawLine.outcome, MatchOutcome.draw);
       expect(drawLine.roundsWon, 13);
       expect(drawLine.roundsLost, 13);
       expect(drawLine.toJson()['outcome'], 'draw');
 
       final winLine = MatchLine.fromJson(winJson);
-      expect(winLine.won, isTrue);
+      expect(winLine.outcome, MatchOutcome.win);
       expect(winLine.toJson()['outcome'], 'win');
+
+      final lossLine = MatchLine.fromJson(lossJson);
+      expect(lossLine.outcome, MatchOutcome.loss);
+      expect(lossLine.toJson()['outcome'], 'loss');
+    });
+
+    test('non-two-team match (Deathmatch) keeps roundsPlayed - roundsWon formula for roundsLost', () {
+      final details = buildMatchDetails(
+        matchId: 'dm-1',
+        playerRoundsPlayed: 1,
+        playerTeamId: 'p1',
+        teams: [
+          {'teamId': 'p1', 'won': false, 'roundsWon': 0, 'roundsPlayed': 1},
+          {'teamId': 'p2', 'won': true, 'roundsWon': 1, 'roundsPlayed': 1},
+          {'teamId': 'p3', 'won': false, 'roundsWon': 0, 'roundsPlayed': 1},
+        ],
+      );
+
+      final line = parseMatch(details, 'p1')!;
+      expect(line.outcome, MatchOutcome.loss);
+      expect(line.roundsWon, 0);
+      expect(line.roundsLost, 1);
+    });
+
+    test('equality and hashCode distinguish outcome', () {
+      final win = parseMatch(fixtureJson, 'p1')!;
+      final draw = MatchLine.fromJson({...win.toJson(), 'outcome': 'draw'});
+      expect(draw, isNot(equals(win)));
+      expect(draw.hashCode, isNot(equals(win.hashCode)));
     });
   });
 
@@ -182,6 +215,8 @@ void main() {
 
       expect(summary.matches, 1);
       expect(summary.wins, 1);
+      expect(summary.losses, 0);
+      expect(summary.draws, 0);
       expect(summary.roundsPlayed, 3);
       expect(summary.roundsWon, 2);
       expect(summary.roundsLost, 1);
@@ -197,9 +232,25 @@ void main() {
       expect(summary.fdPerRound, closeTo(1 / 3, 0.001));
     });
 
+    test('counts wins, losses, and draws and keeps winPct as wins / matches * 100', () {
+      final win = parseMatch(fixtureJson, 'p1')!;
+      final loss = MatchLine.fromJson({...win.toJson(), 'matchId': 'm-loss', 'outcome': 'loss'});
+      final draw = MatchLine.fromJson({...win.toJson(), 'matchId': 'm-draw', 'outcome': 'draw'});
+      final summary = StatsSummary.of([win, loss, draw]);
+
+      expect(summary.matches, 3);
+      expect(summary.wins, 1);
+      expect(summary.losses, 1);
+      expect(summary.draws, 1);
+      expect(summary.winPct, closeTo(100 / 3, 0.001));
+    });
+
     test('is zero-safe on empty input and never produces NaN', () {
       final empty = StatsSummary.of(const []);
       expect(empty.matches, 0);
+      expect(empty.wins, 0);
+      expect(empty.losses, 0);
+      expect(empty.draws, 0);
       expect(empty.hsPct, 0.0);
       expect(empty.kd, 0.0);
       expect(empty.kda, 0.0);
@@ -232,7 +283,7 @@ void main() {
         seasonId: 'act',
         mapId: 'map',
         agentId: 'jett',
-        won: true,
+        outcome: MatchOutcome.win,
         roundsPlayed: 10,
         roundsWon: 10,
         roundsLost: 0,
@@ -260,7 +311,7 @@ void main() {
   group('groupBy', () {
     test('groups lines by agentId and mapId', () {
       final line1 = parseMatch(fixtureJson, 'p1')!;
-      final line2 = MatchLine.fromJson({...line1.toJson(), 'matchId': 'm2', 'agentId': 'omen', 'won': false});
+      final line2 = MatchLine.fromJson({...line1.toJson(), 'matchId': 'm2', 'agentId': 'omen', 'outcome': 'loss'});
 
       final byAgent = groupBy([line1, line2], (l) => l.agentId);
       expect(byAgent.keys, unorderedEquals(['add6443a-41bd-e414-f6ad-e58d267f4e95', 'omen']));

@@ -70,6 +70,9 @@ final class StatsQuery {
   int get hashCode => Object.hash(queue, range);
 }
 
+/// Match result for the signed-in player's team.
+enum MatchOutcome { win, loss, draw }
+
 /// The signed-in player's numbers for ONE match.
 final class MatchLine {
   const MatchLine({
@@ -79,7 +82,7 @@ final class MatchLine {
     required this.seasonId,
     required this.mapId,
     required this.agentId,
-    required this.won,
+    required this.outcome,
     required this.roundsPlayed,
     required this.roundsWon,
     required this.roundsLost,
@@ -104,7 +107,7 @@ final class MatchLine {
   final String seasonId;
   final String mapId;
   final String agentId;
-  final bool won;
+  final MatchOutcome outcome;
   final int roundsPlayed;
   final int roundsWon;
   final int roundsLost;
@@ -129,7 +132,7 @@ final class MatchLine {
         'seasonId': seasonId,
         'mapId': mapId,
         'agentId': agentId,
-        'won': won,
+        'outcome': outcome.name,
         'roundsPlayed': roundsPlayed,
         'roundsWon': roundsWon,
         'roundsLost': roundsLost,
@@ -148,31 +151,46 @@ final class MatchLine {
         'defuses': defuses,
       };
 
-  factory MatchLine.fromJson(Map<String, dynamic> json) => MatchLine(
-        matchId: json['matchId'] as String,
-        start: DateTime.parse(json['start'] as String),
-        queueId: json['queueId'] as String,
-        seasonId: json['seasonId'] as String,
-        mapId: json['mapId'] as String,
-        agentId: json['agentId'] as String,
-        won: json['won'] as bool,
-        roundsPlayed: (json['roundsPlayed'] as num).toInt(),
-        roundsWon: (json['roundsWon'] as num).toInt(),
-        roundsLost: (json['roundsLost'] as num).toInt(),
-        kills: (json['kills'] as num).toInt(),
-        deaths: (json['deaths'] as num).toInt(),
-        assists: (json['assists'] as num).toInt(),
-        score: (json['score'] as num).toInt(),
-        damage: (json['damage'] as num).toInt(),
-        headshots: (json['headshots'] as num).toInt(),
-        bodyshots: (json['bodyshots'] as num).toInt(),
-        legshots: (json['legshots'] as num).toInt(),
-        firstKills: (json['firstKills'] as num).toInt(),
-        firstDeaths: (json['firstDeaths'] as num).toInt(),
-        kastRounds: (json['kastRounds'] as num).toInt(),
-        plants: (json['plants'] as num).toInt(),
-        defuses: (json['defuses'] as num).toInt(),
-      );
+  factory MatchLine.fromJson(Map<String, dynamic> json) {
+    final roundsWon = (json['roundsWon'] as num).toInt();
+    final roundsLost = (json['roundsLost'] as num).toInt();
+    final outcomeName = json['outcome'] as String?;
+    final MatchOutcome outcome;
+    if (outcomeName != null) {
+      outcome = MatchOutcome.values.byName(outcomeName);
+    } else if (json['won'] == true) {
+      outcome = MatchOutcome.win;
+    } else if (roundsWon == roundsLost) {
+      outcome = MatchOutcome.draw;
+    } else {
+      outcome = MatchOutcome.loss;
+    }
+    return MatchLine(
+      matchId: json['matchId'] as String,
+      start: DateTime.parse(json['start'] as String),
+      queueId: json['queueId'] as String,
+      seasonId: json['seasonId'] as String,
+      mapId: json['mapId'] as String,
+      agentId: json['agentId'] as String,
+      outcome: outcome,
+      roundsPlayed: (json['roundsPlayed'] as num).toInt(),
+      roundsWon: roundsWon,
+      roundsLost: roundsLost,
+      kills: (json['kills'] as num).toInt(),
+      deaths: (json['deaths'] as num).toInt(),
+      assists: (json['assists'] as num).toInt(),
+      score: (json['score'] as num).toInt(),
+      damage: (json['damage'] as num).toInt(),
+      headshots: (json['headshots'] as num).toInt(),
+      bodyshots: (json['bodyshots'] as num).toInt(),
+      legshots: (json['legshots'] as num).toInt(),
+      firstKills: (json['firstKills'] as num).toInt(),
+      firstDeaths: (json['firstDeaths'] as num).toInt(),
+      kastRounds: (json['kastRounds'] as num).toInt(),
+      plants: (json['plants'] as num).toInt(),
+      defuses: (json['defuses'] as num).toInt(),
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +202,7 @@ final class MatchLine {
           other.seasonId == seasonId &&
           other.mapId == mapId &&
           other.agentId == agentId &&
-          other.won == won &&
+          other.outcome == outcome &&
           other.roundsPlayed == roundsPlayed &&
           other.roundsWon == roundsWon &&
           other.roundsLost == roundsLost &&
@@ -206,8 +224,10 @@ final class MatchLine {
   int get hashCode => Object.hash(
         matchId,
         agentId,
-        won,
+        outcome,
         roundsPlayed,
+        roundsWon,
+        roundsLost,
         kills,
         deaths,
         assists,
@@ -245,12 +265,25 @@ MatchLine? parseMatch(Map<String, dynamic> details, String puuid) {
       if (p['subject'] != null) p['subject'] as String: p['teamId'] as String?,
   };
 
-  // Team won & rounds won
+  // Team outcome & score
   final teams = (details['teams'] as List?)?.cast<Map<String, dynamic>>() ?? const [];
   final myTeam = playerTeamId == null ? null : teams.where((t) => t['teamId'] == playerTeamId).firstOrNull;
-  final won = myTeam != null && myTeam['won'] == true;
+  final MatchOutcome outcome;
+  if (myTeam != null && myTeam['won'] == true) {
+    outcome = MatchOutcome.win;
+  } else if (teams.any((t) => t['won'] == true)) {
+    outcome = MatchOutcome.loss;
+  } else {
+    outcome = MatchOutcome.draw;
+  }
   final roundsWon = (myTeam?['roundsWon'] as num?)?.toInt() ?? 0;
-  final roundsLost = math.max(0, roundsPlayed - roundsWon);
+  // Two-team matches take roundsLost from the opponent so disconnects do not shrink it; Deathmatch keeps roundsPlayed - roundsWon.
+  final otherTeam = teams.length == 2 && myTeam != null
+      ? teams.where((t) => !identical(t, myTeam)).firstOrNull
+      : null;
+  final roundsLost = otherTeam != null
+      ? (otherTeam['roundsWon'] as num?)?.toInt() ?? 0
+      : math.max(0, roundsPlayed - roundsWon);
 
   final kills = (stats['kills'] as num?)?.toInt() ?? 0;
   final deaths = (stats['deaths'] as num?)?.toInt() ?? 0;
@@ -355,7 +388,7 @@ MatchLine? parseMatch(Map<String, dynamic> details, String puuid) {
     seasonId: seasonId,
     mapId: mapId,
     agentId: agentId,
-    won: won,
+    outcome: outcome,
     roundsPlayed: roundsPlayed,
     roundsWon: roundsWon,
     roundsLost: roundsLost,
@@ -380,6 +413,8 @@ final class StatsSummary {
   const StatsSummary({
     required this.matches,
     required this.wins,
+    required this.losses,
+    required this.draws,
     required this.roundsPlayed,
     required this.roundsWon,
     required this.roundsLost,
@@ -400,6 +435,8 @@ final class StatsSummary {
 
   final int matches;
   final int wins;
+  final int losses;
+  final int draws;
   final int roundsPlayed;
   final int roundsWon;
   final int roundsLost;
@@ -418,7 +455,7 @@ final class StatsSummary {
   final int defuses;
 
   factory StatsSummary.of(Iterable<MatchLine> lines) {
-    var matches = 0, wins = 0;
+    var matches = 0, wins = 0, losses = 0, draws = 0;
     var roundsPlayed = 0, roundsWon = 0, roundsLost = 0;
     var kills = 0, deaths = 0, assists = 0, score = 0, damage = 0;
     var headshots = 0, bodyshots = 0, legshots = 0;
@@ -427,7 +464,14 @@ final class StatsSummary {
 
     for (final l in lines) {
       matches++;
-      if (l.won) wins++;
+      switch (l.outcome) {
+        case MatchOutcome.win:
+          wins++;
+        case MatchOutcome.loss:
+          losses++;
+        case MatchOutcome.draw:
+          draws++;
+      }
       roundsPlayed += l.roundsPlayed;
       roundsWon += l.roundsWon;
       roundsLost += l.roundsLost;
@@ -449,6 +493,8 @@ final class StatsSummary {
     return StatsSummary(
       matches: matches,
       wins: wins,
+      losses: losses,
+      draws: draws,
       roundsPlayed: roundsPlayed,
       roundsWon: roundsWon,
       roundsLost: roundsLost,

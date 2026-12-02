@@ -321,4 +321,89 @@ void main() {
 
     expect(file.existsSync(), isFalse);
   });
+
+  test('loads v0.3.2 cached lines without outcome and parses new draw/missed-round matches', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    final legacyDrawLine = {
+      'matchId': 'm-legacy-draw',
+      'start': DateTime.utc(2026, 11, 20).toIso8601String(),
+      'queueId': 'competitive',
+      'seasonId': actVI,
+      'mapId': '/Game/Maps/Ascent/Ascent',
+      'agentId': 'add6443a-41bd-e414-f6ad-e58d267f4e95',
+      'won': false,
+      'roundsPlayed': 26,
+      'roundsWon': 13,
+      'roundsLost': 13,
+      'kills': 18,
+      'deaths': 18,
+      'assists': 4,
+      'score': 4200,
+      'damage': 2800,
+      'headshots': 10,
+      'bodyshots': 20,
+      'legshots': 2,
+      'firstKills': 2,
+      'firstDeaths': 2,
+      'kastRounds': 18,
+      'plants': 1,
+      'defuses': 1,
+    };
+
+    await JsonCache(File('${dir.path}/${AccountCache.matches.file}')).write(
+      CacheEntry(
+        owner: 'puuid-1',
+        fetchedAt: now,
+        expiresAt: null,
+        data: {
+          'lines': {'m-legacy-draw': legacyDrawLine},
+          'history': {
+            'competitive': {
+              'fetchedAt': now.toIso8601String(),
+              'ids': ['m-new-loss', 'm-legacy-draw'],
+              'starts': [startMillis + 1000, startMillis],
+            }
+          },
+        },
+      ),
+    );
+
+    http.routes['/match-details/v1/matches/m-new-loss'] = (
+      200,
+      jsonEncode({
+        'matchInfo': {
+          'matchId': 'm-new-loss',
+          'mapId': '/Game/Maps/Ascent/Ascent',
+          'gameStartMillis': startMillis + 1000,
+          'queueID': 'competitive',
+          'seasonId': actVI,
+        },
+        'players': [
+          {
+            'subject': 'puuid-1',
+            'teamId': 'Blue',
+            'characterId': 'add6443a-41bd-e414-f6ad-e58d267f4e95',
+            'stats': {'score': 3000, 'roundsPlayed': 22, 'kills': 15, 'deaths': 16, 'assists': 3},
+          }
+        ],
+        'teams': [
+          {'teamId': 'Blue', 'won': false, 'roundsWon': 11, 'roundsPlayed': 24},
+          {'teamId': 'Red', 'won': true, 'roundsWon': 13, 'roundsPlayed': 24},
+        ],
+        'roundResults': <Map<String, dynamic>>[],
+      }),
+    );
+
+    final view = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, RecentRange(2)));
+    expect(view, isNotNull);
+    expect(view!.lines, hasLength(2));
+
+    final summary = StatsSummary.of(view.lines);
+    expect(summary.wins, 0);
+    expect(summary.losses, 1);
+    expect(summary.draws, 1);
+    expect(view.lines.first.roundsWon, 11);
+    expect(view.lines.first.roundsLost, 13);
+    expect(view.lines.last.outcome, MatchOutcome.draw);
+  });
 }
