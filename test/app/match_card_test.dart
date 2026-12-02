@@ -86,7 +86,12 @@ void main() {
     expect(relativeMatchTime(now.subtract(const Duration(seconds: 30)), now), 'now');
     expect(relativeMatchTime(now.subtract(const Duration(minutes: 5)), now), '5m ago');
     expect(relativeMatchTime(now.subtract(const Duration(hours: 2)), now), '2h ago');
-    expect(relativeMatchTime(now.subtract(const Duration(hours: 30)), now), 'Yesterday');
+    final local = now.toLocal();
+    final today = DateTime(local.year, local.month, local.day);
+    expect(relativeMatchTime(today.subtract(const Duration(hours: 2)), today.add(const Duration(hours: 9))), 'Yesterday');
+    // 42 hours earlier but two calendar days back: Monday 22:07 seen on Wednesday 16:00.
+    expect(relativeMatchTime(today.subtract(const Duration(days: 2)).add(const Duration(hours: 22)),
+        today.add(const Duration(hours: 16))), '2d ago');
     expect(relativeMatchTime(now.subtract(const Duration(days: 3)), now), '3d ago');
     final older = DateTime.utc(2026, 11, 12, 12, 0);
     expect(relativeMatchTime(older, now), dayMonth(older));
