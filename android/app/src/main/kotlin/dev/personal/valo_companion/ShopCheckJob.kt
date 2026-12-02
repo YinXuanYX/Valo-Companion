@@ -87,7 +87,6 @@ class ShopCheckJob : JobService() {
                     ShopWidgetProvider.refreshAll(this)
                     result.success(null)
                 }
-                "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
                 "done" -> {
                     result.success(null)
                     finish((call.arguments as Number?)?.toLong())

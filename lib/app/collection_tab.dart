@@ -426,7 +426,15 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
 
   Future<void> _pinWidget() async {
     unawaited(HapticFeedback.selectionClick());
+    final messenger = ScaffoldMessenger.of(context);
     await ref.read(requestPinShopWidgetProvider)();
+    // Xiaomi phones drop the request silently unless "Home screen shortcuts" is allowed for the app.
+    messenger.showSnackBar(SnackBar(
+      content: const Text("Nothing appeared? Allow Home screen shortcuts in this app's Other permissions, or add the "
+          "widget from your home screen's widget list."),
+      duration: const Duration(seconds: 8),
+      action: SnackBarAction(label: 'SETTINGS', onPressed: () => openAppSettings()),
+    ));
   }
 
   @override

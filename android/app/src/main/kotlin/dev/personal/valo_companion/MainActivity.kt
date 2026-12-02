@@ -8,9 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -26,23 +23,11 @@ class MainActivity : FlutterActivity() {
 
     private var pendingPermission: MethodChannel.Result? = null
     private var platformChannel: MethodChannel? = null
-    private var pendingTab: String? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        handleTabIntent(intent)
-    }
-
+    /** The home screen widget reopens the running app on the Shop tab. A cold start opens on Shop anyway. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
-        handleTabIntent(intent)
-    }
-
-    override fun onFlutterUiDisplayed() {
-        super.onFlutterUiDisplayed()
-        flushPendingTab()
+        intent.getStringExtra("openTab")?.let { platformChannel?.invokeMethod("openTab", it) }
     }
 
     override fun onResume() {
@@ -62,10 +47,7 @@ class MainActivity : FlutterActivity() {
         platformChannel = channel
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "filesDir" -> {
-                    result.success(filesDir.absolutePath)
-                    flushPendingTab()
-                }
+                "filesDir" -> result.success(filesDir.absolutePath)
                 // Readable over USB with plain `adb pull` (DIAG builds save Riot payloads here).
                 "externalFilesDir" -> result.success(getExternalFilesDir(null)?.absolutePath)
                 "scheduleShopCheck" -> {
@@ -126,36 +108,5 @@ class MainActivity : FlutterActivity() {
         if (requestCode != NOTIFICATIONS_REQUEST) return
         pendingPermission?.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         pendingPermission = null
-    }
-
-    private fun handleTabIntent(intent: Intent?) {
-        val tab = intent?.getStringExtra("openTab") ?: return
-        intent.removeExtra("openTab")
-        sendOpenTab(tab)
-    }
-
-    private fun sendOpenTab(tab: String) {
-        val channel = platformChannel
-        if (channel == null) {
-            pendingTab = tab
-            return
-        }
-        channel.invokeMethod(
-            "openTab",
-            tab,
-            object : MethodChannel.Result {
-                override fun success(result: Any?) {}
-                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) {}
-                override fun notImplemented() {
-                    pendingTab = tab
-                }
-            },
-        )
-    }
-
-    private fun flushPendingTab() {
-        val tab = pendingTab ?: return
-        pendingTab = null
-        mainHandler.post { sendOpenTab(tab) }
     }
 }

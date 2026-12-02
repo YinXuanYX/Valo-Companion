@@ -8,10 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.os.Build
 import android.os.Bundle
 import android.text.format.DateFormat
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONObject
@@ -55,21 +53,8 @@ class ShopWidgetProvider : AppWidgetProvider() {
             }
             val tapIntent = openShopPendingIntent(ctx)
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val narrow = buildRemoteViews(ctx, R.layout.widget_shop, snapshot, bitmaps, tapIntent)
-                val wide = buildRemoteViews(ctx, R.layout.widget_shop_wide, snapshot, bitmaps, tapIntent)
-                val sized = RemoteViews(
-                    mapOf(
-                        SizeF(180f, 90f) to narrow,
-                        SizeF(WIDE_MIN_WIDTH_DP.toFloat(), 90f) to wide,
-                    ),
-                )
-                for (id in ids) {
-                    manager.updateAppWidget(id, sized)
-                }
-                return
-            }
-
+            // One RemoteViews per widget, picked by width. Xiaomi's launcher ignores the API 31 size map and keeps
+            // showing initialLayout.
             for (id in ids) {
                 val minWidth = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                 val layoutId = if (minWidth >= WIDE_MIN_WIDTH_DP) R.layout.widget_shop_wide else R.layout.widget_shop

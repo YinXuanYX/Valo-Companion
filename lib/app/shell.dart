@@ -55,11 +55,6 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     openTabRequest.addListener(_onOpenTab);
-    if (openTabRequest.value != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _onOpenTab();
-      });
-    }
   }
 
   @override
