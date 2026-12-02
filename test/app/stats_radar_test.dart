@@ -84,7 +84,7 @@ void main() {
       seasonId: 'act',
       mapId: '/Game/Maps/Ascent/Ascent',
       agentId: 'jett',
-      won: true,
+      outcome: MatchOutcome.win,
       roundsPlayed: 20,
       roundsWon: 13,
       roundsLost: 7,

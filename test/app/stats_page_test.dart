@@ -46,7 +46,7 @@ void main() {
     seasonId: 'act',
     mapId: '/Game/Maps/Ascent/Ascent',
     agentId: 'jett',
-    won: true,
+    outcome: MatchOutcome.win,
     roundsPlayed: 20,
     roundsWon: 13,
     roundsLost: 7,
@@ -248,5 +248,43 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('ALL SAVED MATCHES'), findsOneWidget);
+  });
+
+  testWidgets('StatsPage displays W - L - D record when draws > 0', (tester) async {
+    final account = File('${dir.path}/account.json')
+      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
+
+    final lossLine = MatchLine.fromJson({...sampleLine.toJson(), 'matchId': 'm2', 'outcome': 'loss'});
+    final drawLine = MatchLine.fromJson({
+      ...sampleLine.toJson(),
+      'matchId': 'm3',
+      'outcome': 'draw',
+      'roundsWon': 13,
+      'roundsLost': 13,
+    });
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    final compView = StatsView(lines: [sampleLine, lossLine, drawLine], loaded: 3, total: 3);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dioProvider.overrideWithValue(FakeHttp({}).dio()),
+          filesDirProvider.overrideWithValue(dir.path),
+          accountFileProvider.overrideWithValue(account),
+          catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+          statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const StatsPage(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('WIN - LOSS'), findsOneWidget);
+    expect(find.text('1W - 1L - 1D'), findsOneWidget);
+    expect(find.text('33%'), findsWidgets); // winPct = 1 / 3 -> 33%
   });
 }

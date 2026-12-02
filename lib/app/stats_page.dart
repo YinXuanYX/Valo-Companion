@@ -325,7 +325,10 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             runSpacing: 8,
             children: [
               _GridTile(label: 'MATCHES', value: '${summary.matches}'),
-              _GridTile(label: 'WIN - LOSS', value: '${summary.wins}W - ${summary.matches - summary.wins}L'),
+              _GridTile(
+                label: 'WIN - LOSS',
+                value: '${summary.wins}W - ${summary.losses}L${summary.draws > 0 ? ' - ${summary.draws}D' : ''}',
+              ),
               _GridTile(label: 'WIN %', value: '${summary.winPct.round()}%'),
               _GridTile(label: 'K / D / A', value: '${summary.kills}/${summary.deaths}/${summary.assists}'),
               _GridTile(label: 'K/D', value: summary.kd.toStringAsFixed(2)),
