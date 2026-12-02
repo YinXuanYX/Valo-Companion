@@ -117,13 +117,15 @@ void main() {
   late MatchDetail regulation;
   late MatchDetail draw;
   late MatchDetail suddenDeath;
+  late MatchDetail deathmatch;
   const account = Account(puuid: Puuid('puuid-1'), shard: Shard.ap, gameName: 'TestUser', tagLine: 'NA1');
 
   setUp(() {
     regulation = parseMatchDetail(_loadFixture('match_details_regulation.json'))!;
     draw = parseMatchDetail(_loadFixture('match_details_draw_synthetic.json'))!;
     suddenDeath = parseMatchDetail(_loadFixture('match_details_sudden_death.json'))!;
-    catalog = _catalogWithFixtureEntries(parse(fixtureData()), [regulation, draw, suddenDeath]);
+    deathmatch = parseMatchDetail(_loadFixture('match_details_deathmatch.json'))!;
+    catalog = _catalogWithFixtureEntries(parse(fixtureData()), [regulation, draw, suddenDeath, deathmatch]);
   });
 
   Widget wrapDetail({
@@ -354,5 +356,72 @@ void main() {
     expect(find.byType(MatchDetailPage), findsOneWidget);
     expect(find.byType(MatchScoreboard), findsOneWidget);
     expect(find.text('DEFEAT'), findsOneWidget);
+  });
+
+  testWidgets('Deathmatch shows simple summary with placement, K/D/A, score, kills, and — for HS% and ADR',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final me = deathmatch.players[deathmatch.indexOf('puuid-1')!];
+    final placement = placementOf(deathmatch, 'puuid-1')!;
+
+    await tester.pumpWidget(wrapDetail(
+      matchId: deathmatch.matchId,
+      loader: (_) async => DetailLoaded(deathmatch),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('#${placement.rank} of ${placement.total}'), findsOneWidget);
+    expect(find.text('Deathmatch'), findsOneWidget);
+    expect(find.text('${me.kills} / ${me.deaths} / ${me.assists}'), findsOneWidget);
+    expect(find.text('${me.kills}'), findsOneWidget);
+    expect(find.text('${me.score}'), findsOneWidget);
+    expect(find.text('ADR'), findsOneWidget);
+    expect(find.text('HS%'), findsOneWidget);
+    expect(find.text('—'), findsNWidgets(2));
+    expect(find.byType(MatchScoreboard), findsNothing);
+    expect(find.text('SCOREBOARD'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DetailGone shows MatchLine summary and Riot retention message', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final raw = _loadFixture('match_details_regulation.json');
+    final line = parseMatch(raw, 'puuid-1')!.withDetail(regulation, 'puuid-1');
+    final acs = (line.score / line.roundsPlayed).round();
+    final hits = line.headshots + line.bodyshots + line.legshots;
+    final hsText = '${((line.headshots / hits) * 100).round()}%';
+
+    await tester.pumpWidget(wrapDetail(
+      matchId: line.matchId,
+      line: line,
+      loader: (_) async => DetailGone(line),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riot no longer keeps the full details of this match.'), findsOneWidget);
+    expect(find.text('${line.roundsWon} – ${line.roundsLost}'), findsOneWidget);
+    expect(find.text('${line.kills} / ${line.deaths} / ${line.assists}'), findsOneWidget);
+    expect(find.text('$acs'), findsOneWidget);
+    expect(find.text(hsText), findsOneWidget);
+    expect(find.textContaining(weekdayDayMonth(line.start)), findsOneWidget);
+    expect(find.byType(MatchScoreboard), findsNothing);
+    expect(find.text('SCOREBOARD'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DetailGone without a MatchLine shows fallback empty state', (tester) async {
+    await tester.pumpWidget(wrapDetail(
+      matchId: 'gone-no-line',
+      loader: (_) async => const DetailGone(null),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Riot no longer keeps the full details of this match.'), findsOneWidget);
   });
 }
