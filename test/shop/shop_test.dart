@@ -138,5 +138,27 @@ void main() {
       await expectLater(c.read(shopProvider.notifier).refresh(), throwsA(anything));
       expect(c.read(shopProvider).value!.daily, hasLength(4));
     });
+
+    test('a featured bundle expiring before daily reset triggers a fresh storefront; a 0 s bundle does not', () async {
+      String withBundleDuration(int seconds) {
+        final raw = jsonDecode(_fixture) as Map<String, dynamic>;
+        final bundles = ((raw['FeaturedBundle'] as Map<String, dynamic>)['Bundles'] as List).cast<Map<String, dynamic>>();
+        bundles.last['DurationRemainingInSeconds'] = seconds;
+        return jsonEncode(raw);
+      }
+
+      http.routes[_storefront] = (200, withBundleDuration(7200));
+      await app().read(shopProvider.future);
+      expect(storefrontCalls(), 1);
+
+      now = now.add(const Duration(hours: 3));
+      http.routes[_storefront] = (200, withBundleDuration(0));
+      await app().read(shopProvider.future);
+      expect(storefrontCalls(), 2);
+
+      now = now.add(const Duration(hours: 1));
+      await app().read(shopProvider.future);
+      expect(storefrontCalls(), 2);
+    });
   });
 }
