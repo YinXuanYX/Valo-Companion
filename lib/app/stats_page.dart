@@ -183,7 +183,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
                 content: const Text(
                   'Riot only lists about the last 30 days of matches. The app saves every match it loads on this '
                   'phone, so older acts and ALL SAVED MATCHES keep growing as long as you open it at least once a '
-                  'month. Signing out deletes the saved matches.',
+                  'month. Saved matches are kept per account, stay on this phone after sign-out, and can be deleted '
+                  'with Settings > Clear match history.',
                   style: TextStyle(fontFamily: body, color: Palette.bone, height: 1.4),
                 ),
                 actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('GOT IT'))],
