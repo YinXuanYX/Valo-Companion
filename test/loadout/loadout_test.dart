@@ -81,4 +81,51 @@ void main() {
     expect(row.label, 'Unknown skin');
     expect(row.image, isNotNull); // falls back to the weapon's own icon
   });
+
+  test('equipped Standard skin uses chroma fullRender instead of broken displayIcon', () {
+    final standard = named(catalog, 'Standard Vandal');
+    final raw = v3Loadout(catalog);
+    raw['Guns'] = [
+      {
+        'ID': standard.weapon.value,
+        'SkinID': standard.id.value,
+        'SkinLevelID': standard.levels.first.id.value,
+        'ChromaID': standard.chromas.first.id.value,
+        'CharmInstanceID': '',
+        'CharmID': '',
+        'CharmLevelID': '',
+        'Attachments': <Object>[],
+      },
+    ];
+    final row = loadoutRows(parseLoadout(raw), catalog).single;
+    expect(row.chroma!.icon, endsWith('displayicon.png'));
+    expect(row.image, standard.chromas.first.render);
+    expect(row.image, endsWith('fullrender.png'));
+  });
+
+  test('equipped multi-chroma variants resolve to their chroma fullRender', () {
+    final rows = loadoutRows(parseLoadout(v3Loadout(catalog)), catalog);
+    final rgxVandal = rows.first;
+    expect(rgxVandal.image, named(catalog, 'RGX 11z Pro Vandal').chromas[2].render);
+    expect(rgxVandal.image, endsWith('fullrender.png'));
+
+    final immortalized = named(catalog, 'Immortalized Vandal');
+    final raw = v3Loadout(catalog);
+    raw['Guns'] = [
+      {
+        'ID': immortalized.weapon.value,
+        'SkinID': immortalized.id.value,
+        'SkinLevelID': immortalized.levels.last.id.value,
+        'ChromaID': immortalized.chromas[2].id.value,
+        'CharmInstanceID': '',
+        'CharmID': '',
+        'CharmLevelID': '',
+        'Attachments': <Object>[],
+      },
+    ];
+    final row = loadoutRows(parseLoadout(raw), catalog).single;
+    expect(row.chroma!.icon, endsWith('displayicon.png'));
+    expect(row.image, immortalized.chromas[2].render);
+    expect(row.image, endsWith('fullrender.png'));
+  });
 }

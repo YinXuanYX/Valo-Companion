@@ -11,7 +11,7 @@ import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/riot/wallet.dart';
 import 'package:valo_companion/shop/model.dart';
 
-import '../catalog/parse_test.dart' show fixtureData, parse;
+import '../catalog/parse_test.dart' show fixtureData, named, parse;
 import '../support/temp_dir.dart';
 
 final _fetched = DateTime(2026, 11, 23, 16, 29);
@@ -118,6 +118,23 @@ void main() {
     }
     expect(catalog.bundles['afdba6be-446d-81c3-bf8d-20a6a1cc5af0']?.name, isNotEmpty);
     expect(describeItem(catalog, ItemKind.of('not-a-type'), 'x'), isNull);
+  });
+
+  test('describeItem for a chroma returns its fullRender even when displayIcon is null or present', () {
+    final rgx = named(catalog, 'RGX 11z Pro Vandal');
+    for (final chroma in [rgx.chromas[1], rgx.chromas[2]]) {
+      expect(chroma.icon, isNull);
+      final shown = describeItem(catalog, ItemKind.chroma, chroma.id.value);
+      expect(shown?.name, chroma.name);
+      expect(shown?.icon, chroma.render);
+      expect(shown?.icon, endsWith('fullrender.png'));
+      expect(shown?.icon, isNot(rgx.icon));
+    }
+
+    final immortalized = named(catalog, 'Immortalized Vandal');
+    final variant = immortalized.chromas[1];
+    expect(variant.icon, endsWith('displayicon.png'));
+    expect(describeItem(catalog, ItemKind.chroma, variant.id.value)?.icon, variant.render);
   });
 
   test('no BonusStore key means no Night Market', () {

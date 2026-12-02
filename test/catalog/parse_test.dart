@@ -57,6 +57,51 @@ void main() {
     expect(named(catalog, 'Aristocrat Vandal').icon, isNotNull);
   });
 
+  test('standard skins use their base chroma fullRender rather than skin displayIcon', () {
+    for (final name in ['Standard Vandal', 'Standard Odin', 'Melee']) {
+      final skin = named(catalog, name);
+      expect(skin.icon, skin.chromas.first.render, reason: name);
+      expect(skin.icon, endsWith('fullrender.png'), reason: name);
+    }
+  });
+
+  test('without chromas[0].fullRender, skin.icon falls back to levels[0].displayIcon, skin.displayIcon, then weapon.displayIcon', () {
+    Map<String, List<dynamic>> mutateAltitudeOdin(void Function(Map<String, dynamic> skin) edit) {
+      final data = fixtureData();
+      final odin = data['weapons']!.cast<Map<String, dynamic>>().singleWhere((w) => w['displayName'] == 'Odin');
+      final skin = (odin['skins'] as List).cast<Map<String, dynamic>>().singleWhere((s) => s['displayName'] == 'Altitude Odin');
+      edit(skin);
+      return data;
+    }
+
+    final noRender = parse(mutateAltitudeOdin((s) => ((s['chromas'] as List).first as Map)['fullRender'] = null));
+    expect(
+      named(noRender, 'Altitude Odin').icon,
+      'https://media.valorant-api.com/weaponskinlevels/578e9077-4f88-260c-e54c-b988425c60e4/displayicon.png',
+    );
+
+    final noLevelIcon = parse(mutateAltitudeOdin((s) {
+      ((s['chromas'] as List).first as Map)['fullRender'] = null;
+      ((s['levels'] as List).first as Map)['displayIcon'] = null;
+    }));
+    expect(
+      named(noLevelIcon, 'Altitude Odin').icon,
+      'https://media.valorant-api.com/weaponskins/89be9866-4807-6235-2a95-499cd23828df/displayicon.png',
+    );
+
+    final weaponFallback = parse(mutateAltitudeOdin((s) {
+      ((s['chromas'] as List).first as Map)
+        ..['fullRender'] = null
+        ..['displayIcon'] = null;
+      ((s['levels'] as List).first as Map)['displayIcon'] = null;
+      s['displayIcon'] = null;
+    }));
+    expect(
+      named(weaponFallback, 'Altitude Odin').icon,
+      'https://media.valorant-api.com/weapons/63e6c2b6-4a8e-869c-3d4c-e38355226584/displayicon.png',
+    );
+  });
+
   test('bundle accessories resolve: buddy by level id, card and spray by id', () {
     expect(catalog.buddies['07139eca-4bc6-7e06-e0ce-3a8d12530ffe']?.name, isNotEmpty);
     expect(catalog.cards['f35491d4-40a6-9988-1d9e-c097b445428a']?.name, isNotEmpty);
