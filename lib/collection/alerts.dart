@@ -47,18 +47,33 @@ List<WishlistHit> wishlistHits(Shop shop, Set<SkinId> wishlist, Catalog c) {
   ];
 }
 
-/// Shop alert settings and what the background check last did. Device-wide, in `alerts.json`.
+/// Background shop check settings and what it last did. Device-wide, in `alerts.json`.
 final class AlertsState {
-  const AlertsState({this.enabled = false, this.notified = const {}, this.lastCheckAt, this.lastResult});
+  const AlertsState({
+    this.enabled = false,
+    this.notify = true,
+    this.notified = const {},
+    this.lastCheckAt,
+    this.lastResult,
+  });
   final bool enabled;
+  final bool notify;
 
   /// [WishlistHit.key]s already announced, dropped once their rotation ends.
   final Set<String> notified;
   final DateTime? lastCheckAt;
   final String? lastResult;
 
-  AlertsState copyWith({bool? enabled, Set<String>? notified, DateTime? lastCheckAt, String? lastResult}) => AlertsState(
+  AlertsState copyWith({
+    bool? enabled,
+    bool? notify,
+    Set<String>? notified,
+    DateTime? lastCheckAt,
+    String? lastResult,
+  }) =>
+      AlertsState(
         enabled: enabled ?? this.enabled,
+        notify: notify ?? this.notify,
         notified: notified ?? this.notified,
         lastCheckAt: lastCheckAt ?? this.lastCheckAt,
         lastResult: lastResult ?? this.lastResult,
@@ -66,6 +81,7 @@ final class AlertsState {
 
   Map<String, Object?> toJson() => {
         'enabled': enabled,
+        'notify': notify,
         'notified': notified.toList()..sort(),
         'lastCheckAt': lastCheckAt?.toUtc().toIso8601String(),
         'lastResult': lastResult,
@@ -75,6 +91,7 @@ final class AlertsState {
     final j = json is Map ? json : const <Object?, Object?>{};
     return AlertsState(
       enabled: j['enabled'] == true,
+      notify: j['notify'] != false,
       notified: {for (final k in j['notified'] is List ? j['notified'] as List : const <Object?>[]) if (k is String) k},
       lastCheckAt: DateTime.tryParse('${j['lastCheckAt']}'),
       lastResult: j['lastResult'] is String ? j['lastResult'] as String : null,
@@ -99,6 +116,8 @@ class AlertsController extends AsyncNotifier<AlertsState> {
     await _update((s) => s.copyWith(enabled: on));
     if (!on) await cancelShopCheck();
   }
+
+  Future<void> setNotify(bool on) => _update((s) => s.copyWith(notify: on));
 
   /// Saves what a background check did, adding the hits it announced.
   Future<void> recordCheck({required DateTime at, required String result, Iterable<String> announced = const []}) =>
@@ -135,8 +154,11 @@ final canPinShopWidgetProvider = FutureProvider<bool>((ref) => canPinShopWidget(
 /// Asks Android to pin the shop widget; overridden in widget tests.
 final requestPinShopWidgetProvider = Provider<Future<bool> Function()>((ref) => requestPinShopWidget);
 
-/// Foreground only: while alerts are on, keeps the background check booked for just after the loaded shop's
-/// reset. Booking replaces the one pending job, so running again is harmless.
+/// Device manufacturer (e.g. "Xiaomi"); overridden in widget tests.
+final deviceManufacturerProvider = FutureProvider<String>((ref) => deviceManufacturer());
+
+/// Foreground only: while the background check is on, keeps it booked for just after the loaded shop's reset.
+/// Booking replaces the one pending job, so running again is harmless.
 final alertScheduleProvider = Provider<void>((ref) {
   final on = ref.watch(alertsProvider.select((a) => a.value?.enabled ?? false));
   final resetAt = ref.watch(shopProvider.select((s) => s.value?.dailyExpiresAt));

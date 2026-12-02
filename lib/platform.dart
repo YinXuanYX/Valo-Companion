@@ -56,3 +56,12 @@ Future<bool> canPinShopWidget() => _invokeBool('canPinShopWidget');
 
 /// Asks Android to pin the shop widget to the home screen.
 Future<bool> requestPinShopWidget() => _invokeBool('requestPinShopWidget');
+
+/// Device manufacturer from Android's `Build.MANUFACTURER`, or empty if unavailable.
+Future<String> deviceManufacturer() async {
+  try {
+    return (await _channel.invokeMethod<String>('manufacturer')) ?? '';
+  } on MissingPluginException {
+    return '';
+  }
+}

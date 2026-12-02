@@ -81,10 +81,11 @@ void main() {
         ignoreCache: ignoreCache,
       );
 
-  Future<void> setUpAlerts({bool enabled = true}) async {
+  Future<void> setUpAlerts({bool enabled = true, bool notify = true}) async {
     final c = container();
     await c.read(alertsProvider.notifier).recordCheck(at: now, result: 'setup');
     if (enabled) await c.read(alertsProvider.notifier).setEnabled(true);
+    if (!notify) await c.read(alertsProvider.notifier).setNotify(false);
     await c.read(wishlistProvider.notifier).toggle(odin.id);
   }
 
@@ -95,13 +96,16 @@ void main() {
   Map<String, dynamic> readWidgetJson() =>
       jsonDecode(File('${dir.path}/widget_shop.json').readAsStringSync()) as Map<String, dynamic>;
 
-  test('alerts off: nothing is sent, shown or saved, and no next run', () async {
+  test('background check off: nothing is sent, shown or saved, and no next run', () async {
     await setUpAlerts(enabled: false);
     final r = await check();
-    expect(r.outcome, isA<Skipped>());
+    expect(r.outcome, isA<Skipped>().having((s) => s.reason, 'reason', 'background check off'));
+    expect(describeCheck(r.outcome), 'background check off');
     expect(r.nextRun, isNull);
     expect(http.requests, isEmpty);
     expect(notifications, isEmpty);
+    expect(redraws, 0);
+    expect(File('${dir.path}/widget_shop.json').existsSync(), isFalse);
     expect((await container().read(alertsProvider.future)).lastResult, 'setup');
   });
 
@@ -169,6 +173,54 @@ void main() {
     expect(storefrontCalls(), 0);
     expect(notifications.single.$1, sessionNotification);
     expect(notifications.single.$2, 'Riot session expired');
+    final widget = readWidgetJson();
+    expect(widget['status'], 'sessionExpired');
+    expect(widget['skins'], isEmpty);
+    expect(redraws, 1);
+  });
+
+  test('enabled with notify off: fetches once, updates widget_shop.json, sends no notification, records no announced keys',
+      () async {
+    await setUpAlerts(enabled: true, notify: false);
+    await cacheShop(expiresAt: now.subtract(const Duration(minutes: 10)));
+    http.routes[Uri.parse(odin.icon!).path] = (200, 'odin-png');
+
+    final r = await check();
+    expect(r.outcome, isA<Checked>().having((c) => c.hits.map((h) => h.skin.id), 'hits', [odin.id]));
+    expect(storefrontCalls(), 1);
+    expect(notifications, isEmpty);
+    expect(r.nextRun, now.add(const Duration(seconds: 55838, minutes: 10)));
+
+    final alerts = await container().read(alertsProvider.future);
+    expect((alerts.lastCheckAt, alerts.lastResult), (now, 'Altitude Odin in your shop'));
+    expect(alerts.notified, isEmpty);
+
+    final widget = readWidgetJson();
+    expect(widget['status'], 'ok');
+    expect(widget['wishlistHit'], isTrue);
+    expect(widget['skins'], hasLength(4));
+    expect(File('${dir.path}/widget_thumbs/${odin.id.value}.png').readAsStringSync(), 'odin-png');
+    expect(redraws, 1);
+
+    // Turning notifications on later and removing the cache notifies once, because nothing was recorded earlier.
+    await container().read(alertsProvider.notifier).setNotify(true);
+    File('${dir.path}/${AccountCache.storefront.file}').deleteSync();
+    await check();
+    expect(storefrontCalls(), 2);
+    expect(notifications, [(hitsNotification, 'Altitude Odin is in your shop today', '1,275 VP · Daily shop')]);
+    expect((await container().read(alertsProvider.future)).notified, hasLength(1));
+  });
+
+  test('Riot wants a sign-in with notify off: writes sessionExpired snapshot, sends no notification, no next run', () async {
+    await setUpAlerts(enabled: true, notify: false);
+    reauths.add(const LoginRequired());
+
+    final r = await check();
+    expect(r.outcome, isA<SessionEnded>());
+    expect(r.nextRun, isNull);
+    expect(storefrontCalls(), 0);
+    expect(notifications, isEmpty);
+    expect((await container().read(alertsProvider.future)).lastResult, 'Riot session expired');
     final widget = readWidgetJson();
     expect(widget['status'], 'sessionExpired');
     expect(widget['skins'], isEmpty);

@@ -78,7 +78,7 @@ Future<CheckResult> runShopCheck({
 }) async {
   final alerts = await container.read(alertsProvider.future);
   final session = container.read(authProvider);
-  if (!alerts.enabled) return (outcome: const Skipped('alerts off'), nextRun: null);
+  if (!alerts.enabled) return (outcome: const Skipped('background check off'), nextRun: null);
   if (session is! SignedIn) return (outcome: const Skipped('signed out'), nextRun: null);
 
   final cached = await JsonCache(File('${container.read(filesDirProvider)}/${AccountCache.storefront.file}')).read();
@@ -157,13 +157,17 @@ Future<(CheckResult, List<String>)> _fetchAndAnnounce(
     await container.read(shopHistoryProvider.notifier).record(shop);
     final hits = wishlistHits(shop, wishlist, catalog);
     final fresh = [for (final h in hits) if (!alerts.notified.contains(h.key)) h];
-    if (fresh.isNotEmpty) {
+    var announced = const <String>[];
+    if (alerts.notify && fresh.isNotEmpty) {
       final n = hitNotification(fresh);
       await notify(hitsNotification, n.title, n.body);
+      announced = [for (final h in fresh) h.key];
     }
-    return ((outcome: Checked(hits), nextRun: nextCheckAfter(shop.dailyExpiresAt)), [for (final h in fresh) h.key]);
+    return ((outcome: Checked(hits), nextRun: nextCheckAfter(shop.dailyExpiresAt)), announced);
   } on SessionExpired {
-    await notify(sessionNotification, 'Riot session expired', 'Open Valo Companion and sign in to keep shop alerts on.');
+    if (alerts.notify) {
+      await notify(sessionNotification, 'Riot session expired', 'Open Valo Companion and sign in to keep the daily check on.');
+    }
     return ((outcome: const SessionEnded(), nextRun: null), const <String>[]);
   } on Object catch (e) {
     return ((outcome: Failed(e), nextRun: _afterNextReset(lastReset, now)), const <String>[]);
