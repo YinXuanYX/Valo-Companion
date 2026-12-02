@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,21 +82,94 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('daily shop alerts are off by default', (tester) async {
+  Finder switchFor(String label) => find.descendant(
+        of: find.ancestor(of: find.text(label), matching: find.byType(Row)),
+        matching: find.byType(Switch),
+      );
+
+  testWidgets('daily background check is off by default and wishlist notify sub-switch is disabled while off',
+      (tester) async {
     await pump(tester, signedIn: true, extra: [
       ownedProvider.overrideWith(() => _Owned(const Owned(levels: {}, chromas: {}))),
       pricesProvider.overrideWith(() => _Prices(const {})),
     ]);
-    expect(find.text('DAILY SHOP ALERTS'), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('DAILY BACKGROUND CHECK'), findsOneWidget);
+    expect(find.text('Notify me about wishlist skins'), findsOneWidget);
+    final master = tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK'));
+    final notify = tester.widget<Switch>(switchFor('Notify me about wishlist skins'));
+    expect(master.value, isFalse);
+    expect(master.onChanged, isNotNull);
+    expect(notify.value, isTrue);
+    expect(notify.onChanged, isNull);
     expect(find.textContaining('BATTERY SETTINGS'), findsNothing);
+    expect(find.text('NOTIFICATION SETTINGS'), findsNothing);
   });
 
   testWidgets('signed out: a sign-in prompt for the value, the rest of the tab still shows', (tester) async {
     await pump(tester);
     expect(find.text('Sign in to see what your skins are worth.'), findsOneWidget);
     expect(find.text('Tap the star on any skin in Catalog to add it here.'), findsOneWidget);
-    expect(tester.widget<Switch>(find.byType(Switch)).onChanged, isNull); // alerts need a Riot session
+    expect(tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).onChanged, isNull);
+    expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).onChanged, isNull);
+  });
+
+  Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
+    final limit = DateTime.now().add(const Duration(seconds: 5));
+    while (!done() && DateTime.now().isBefore(limit)) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+  }
+
+  testWidgets('sub-switch enables with master, asks permission on enable, and gates notifications-blocked warning',
+      (tester) async {
+    var requestCalls = 0;
+    var allowNotifications = true;
+    const channel = MethodChannel('valo/platform');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'requestNotifications') {
+        requestCalls++;
+        return allowNotifications;
+      }
+      if (call.method == 'notificationsAllowed') return false;
+      return null;
+    });
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    await pump(tester, signedIn: true, extra: [
+      ownedProvider.overrideWith(() => _Owned(const Owned(levels: {}, chromas: {}))),
+      pricesProvider.overrideWith(() => _Prices(const {})),
+    ]);
+
+    // Master off: sub-switch disabled, no warning.
+    expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).onChanged, isNull);
+    expect(find.text('NOTIFICATION SETTINGS'), findsNothing);
+
+    // Turning master on while notify is on asks for permission; both on + blocked shows warning.
+    await tester.tap(switchFor('DAILY BACKGROUND CHECK'));
+    await waitUntil(tester, () => tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).value);
+    expect(requestCalls, 1);
+    expect(tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).value, isTrue);
+    expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).onChanged, isNotNull);
+    await waitUntil(tester, () => find.text('NOTIFICATION SETTINGS').evaluate().isNotEmpty);
+    expect(find.text('NOTIFICATION SETTINGS'), findsOneWidget);
+
+    // Turning notify off hides the notifications-blocked warning without asking permission.
+    await tester.tap(switchFor('Notify me about wishlist skins'));
+    await waitUntil(tester, () => !tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value);
+    expect(requestCalls, 1);
+    expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value, isFalse);
+    expect(find.text('NOTIFICATION SETTINGS'), findsNothing);
+
+    // Turning notify back on while denied shows the SnackBar and leaves notify off.
+    allowNotifications = false;
+    await tester.tap(switchFor('Notify me about wishlist skins'));
+    await waitUntil(tester, () => find.text('Allow notifications to get shop alerts.').evaluate().isNotEmpty);
+    expect(requestCalls, 2);
+    expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value, isFalse);
+    expect(find.text('Allow notifications to get shop alerts.'), findsOneWidget);
   });
 
   testWidgets('the value panel totals owned skins at store prices', (tester) async {
@@ -124,6 +198,10 @@ void main() {
   });
 
   testWidgets('tapping a star in Catalog adds the skin to the Collection wishlist', (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 900 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(appScope(
       overrides: [
         filesDirProvider.overrideWithValue(dir.path),

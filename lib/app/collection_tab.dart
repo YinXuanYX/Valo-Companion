@@ -391,7 +391,7 @@ class _ShareRow extends StatelessWidget {
   }
 }
 
-/// The switch for daily background shop checks. Off by default; turning it on asks for notifications first.
+/// The master switch for daily background shop checks and its wishlist notifications sub-option.
 class _AlertsCard extends ConsumerStatefulWidget {
   const _AlertsCard({required this.signedIn, required this.resetAt});
   final bool signedIn;
@@ -406,19 +406,38 @@ class _AlertsCard extends ConsumerStatefulWidget {
 class _AlertsCardState extends ConsumerState<_AlertsCard> {
   bool _busy = false;
 
-  Future<void> _set(bool on) async {
+  Future<bool> _ensureNotifications(ScaffoldMessengerState messenger) async {
+    final allowed = await requestNotifications();
+    ref.invalidate(notificationsAllowedProvider);
+    if (!allowed) {
+      messenger.showSnackBar(SnackBar(
+        content: const Text('Allow notifications to get shop alerts.'),
+        action: SnackBarAction(label: 'SETTINGS', onPressed: () => openAppSettings()),
+      ));
+    }
+    return allowed;
+  }
+
+  Future<void> _setEnabled(bool on) async {
+    unawaited(HapticFeedback.selectionClick());
+    final messenger = ScaffoldMessenger.of(context);
+    final notify = (ref.read(alertsProvider).value ?? const AlertsState()).notify;
+    setState(() => _busy = true);
+    try {
+      if (on && notify) await _ensureNotifications(messenger);
+      await ref.read(alertsProvider.notifier).setEnabled(on);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setNotify(bool on) async {
     unawaited(HapticFeedback.selectionClick());
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
-      if (on && !await requestNotifications()) {
-        messenger.showSnackBar(SnackBar(
-          content: const Text('Allow notifications to get shop alerts.'),
-          action: SnackBarAction(label: 'SETTINGS', onPressed: () => openAppSettings()),
-        ));
-        return;
-      }
-      await ref.read(alertsProvider.notifier).setEnabled(on);
+      if (on && !await _ensureNotifications(messenger)) return;
+      await ref.read(alertsProvider.notifier).setNotify(on);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -442,6 +461,7 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     final t = Theme.of(context).textTheme;
     final alerts = ref.watch(alertsProvider).value ?? const AlertsState();
     final on = alerts.enabled;
+    final notify = alerts.notify;
     final last = alerts.lastCheckAt;
     final reset = widget.resetAt;
     final canPin = ref.watch(canPinShopWidgetProvider).value == true;
@@ -458,23 +478,34 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
         Row(children: [
           Icon(on ? Icons.notifications_active : Icons.notifications_none, size: 20, color: on ? Palette.red : Palette.muted),
           const SizedBox(width: 10),
-          Expanded(child: Text('DAILY SHOP ALERTS', style: t.labelLarge)),
-          Switch(value: on, onChanged: _busy || (!widget.signedIn && !on) ? null : _set),
+          Expanded(child: Text('DAILY BACKGROUND CHECK', style: t.labelLarge)),
+          Switch(value: on, onChanged: _busy || (!widget.signedIn && !on) ? null : _setEnabled),
         ]),
         Padding(
           padding: const EdgeInsets.only(right: 8),
           child: Text(
-            'Once a day after the shop resets, checks your shop in the background and notifies you when a wishlist '
-            'skin is in it.',
+            'Once a day, a few minutes after the shop resets, checks your shop in the background with 1 request. '
+            'It refreshes the home screen widget and can tell you when a wishlist skin is in your shop. '
+            'Off means no background requests: the widget updates when you open the app.',
             style: t.bodySmall,
           ),
         ),
         if (!widget.signedIn && !on) ...[
           const SizedBox(height: 6),
-          Text('Sign in to turn alerts on.', style: t.bodySmall?.copyWith(color: Palette.bone)),
+          Text('Sign in to turn the background check on.', style: t.bodySmall?.copyWith(color: Palette.bone)),
         ],
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: Text(
+              'Notify me about wishlist skins',
+              style: t.bodyMedium?.copyWith(color: on ? Palette.bone : Palette.muted),
+            ),
+          ),
+          Switch(value: notify, onChanged: _busy || !on ? null : _setNotify),
+        ]),
         if (on) ...[
-          if (ref.watch(notificationsAllowedProvider).value == false) ...[
+          if (notify && ref.watch(notificationsAllowedProvider).value == false) ...[
             const SizedBox(height: 10),
             Text("Notifications are off for Valo Companion, so alerts can't show.",
                 style: t.bodySmall?.copyWith(color: Palette.red)),
@@ -489,7 +520,7 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
             for (final line in status) Text(line, style: t.bodySmall?.copyWith(color: Palette.bone)),
           ],
           const SizedBox(height: 10),
-          Text('Alerts not arriving? Set battery use to Unrestricted.', style: t.bodySmall),
+          Text('Checks not running? Set battery use to Unrestricted.', style: t.bodySmall),
           TextButton(
             onPressed: () => openAppSettings(),
             style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
