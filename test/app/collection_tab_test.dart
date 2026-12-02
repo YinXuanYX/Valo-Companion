@@ -10,6 +10,7 @@ import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
+import 'package:valo_companion/collection/alerts.dart';
 import 'package:valo_companion/collection/value.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/main.dart';
@@ -150,5 +151,66 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('RGX 11z Pro Blade').hitTestable(), findsOneWidget);
     expect(find.text('Tap the star on any skin in Catalog to add it here.').hitTestable(), findsNothing);
+  });
+
+  testWidgets('add widget button shows only when pinning is supported and no widget is placed, and refreshes on resume',
+      (tester) async {
+    tester.view.physicalSize = const Size(360 * 3, 900 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    // Hidden when pinning is unsupported.
+    await pump(tester, extra: [
+      canPinShopWidgetProvider.overrideWith((_) async => false),
+      hasShopWidgetProvider.overrideWith((_) async => false),
+    ]);
+    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+
+    // Hidden when a widget is already placed.
+    await pump(tester, extra: [
+      canPinShopWidgetProvider.overrideWith((_) async => true),
+      hasShopWidgetProvider.overrideWith((_) async => true),
+    ]);
+    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+
+    // Shown when pinning is supported and no widget is placed; tapping requests a pin; resume re-reads both.
+    var pinCalls = 0;
+    var canPinReads = 0;
+    var hasWidget = false;
+    await pump(tester, extra: [
+      canPinShopWidgetProvider.overrideWith((_) async {
+        canPinReads++;
+        return true;
+      }),
+      hasShopWidgetProvider.overrideWith((_) async => hasWidget),
+      requestPinShopWidgetProvider.overrideWithValue(() async {
+        pinCalls++;
+        return true;
+      }),
+    ]);
+    final button = find.ancestor(
+      of: find.text('ADD WIDGET TO HOME SCREEN'),
+      matching: find.bySubtype<OutlinedButton>(),
+    );
+    expect(button, findsOneWidget);
+    expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final readsBeforeResume = canPinReads;
+
+    await tester.tap(button);
+    await tester.pump();
+    expect(pinCalls, 1);
+
+    hasWidget = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+    expect(canPinReads, greaterThan(readsBeforeResume));
+    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
   });
 }

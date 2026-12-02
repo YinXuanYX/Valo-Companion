@@ -126,6 +126,15 @@ class AlertsController extends AsyncNotifier<AlertsState> {
 /// Whether Android lets the app notify. Re-read when the app resumes: the user may have changed it in settings.
 final notificationsAllowedProvider = FutureProvider<bool>((ref) => notificationsAllowed());
 
+/// Whether at least one shop widget is placed on the home screen. Re-read on resume.
+final hasShopWidgetProvider = FutureProvider<bool>((ref) => hasShopWidget());
+
+/// Whether the launcher supports pinning the shop widget from inside the app. Re-read on resume.
+final canPinShopWidgetProvider = FutureProvider<bool>((ref) => canPinShopWidget());
+
+/// Asks Android to pin the shop widget; overridden in widget tests.
+final requestPinShopWidgetProvider = Provider<Future<bool> Function()>((ref) => requestPinShopWidget);
+
 /// Foreground only: while alerts are on, keeps the background check booked for just after the loaded shop's
 /// reset. Booking replaces the one pending job, so running again is harmless.
 final alertScheduleProvider = Provider<void>((ref) {
