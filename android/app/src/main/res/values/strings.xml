@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shop_widget_label">Daily Shop</string>
+    <string name="shop_widget_description">Today\'s daily shop at a glance</string>
+</resources>

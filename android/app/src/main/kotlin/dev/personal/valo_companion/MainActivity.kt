@@ -53,6 +53,11 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                     result.success(null)
                 }
+                "updateShopWidget" -> {
+                    ShopWidgetProvider.refreshAll(this)
+                    result.success(null)
+                }
+                "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
                 else -> result.notImplemented()
             }
         }

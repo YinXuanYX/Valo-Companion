@@ -83,6 +83,11 @@ class ShopCheckJob : JobService() {
                     notify(call.argument<Int>("id")!!, call.argument<String>("title")!!, call.argument<String>("body")!!)
                     result.success(null)
                 }
+                "updateShopWidget" -> {
+                    ShopWidgetProvider.refreshAll(this)
+                    result.success(null)
+                }
+                "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
                 "done" -> {
                     result.success(null)
                     finish((call.arguments as Number?)?.toLong())
