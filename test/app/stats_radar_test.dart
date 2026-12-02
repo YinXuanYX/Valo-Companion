@@ -12,7 +12,6 @@ import 'package:valo_companion/app/stats_radar.dart';
 import 'package:valo_companion/app/theme.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
-import 'package:valo_companion/auth/riot_auth.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/common/providers.dart';
