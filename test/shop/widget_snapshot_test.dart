@@ -1,18 +1,50 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:valo_companion/app/theme.dart';
+import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
+import 'package:valo_companion/catalog/providers.dart';
+import 'package:valo_companion/catalog/store.dart';
+import 'package:valo_companion/collection/wishlist.dart';
+import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/main.dart';
 import 'package:valo_companion/shop/model.dart';
+import 'package:valo_companion/shop/shop_controller.dart';
 import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, named, parse;
 import '../collection/history_test.dart' show shopOf;
 import '../support/fake_http.dart';
 import '../support/temp_dir.dart';
+
+class _TestCatalog extends CatalogNotifier {
+  _TestCatalog(this.futureCatalog);
+  final Future<Catalog> futureCatalog;
+  @override
+  Future<Catalog> build() => futureCatalog;
+}
+
+class _TestShop extends ShopController {
+  _TestShop(this.futureShop);
+  final Future<Shop?> futureShop;
+  @override
+  Future<Shop?> build() => futureShop;
+}
+
+Future<void> _waitUntil(bool Function() done, {Duration timeout = const Duration(seconds: 5)}) async {
+  final limit = DateTime.now().add(timeout);
+  while (!done() && DateTime.now().isBefore(limit)) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  await Future<void>.delayed(const Duration(milliseconds: 20));
+}
 
 void main() {
   final catalog = parse(fixtureData());
@@ -195,6 +227,132 @@ void main() {
       );
       expect(thumbs.listSync(), isEmpty);
       expect(jsonDecode(File('${dir.path}/widget_shop.json').readAsStringSync())['status'], 'signedOut');
+    });
+  });
+
+  group('shopWidgetProvider', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('widget_provider_test'));
+    tearDown(() {
+      FakeHttp.closeAll();
+      deleteTempDir(dir);
+    });
+
+    test('waits for catalog, wishlist, and shop on start before writing noShop', () async {
+      final accountFile = File('${dir.path}/account.json')..writeAsStringSync(jsonEncode(account.toJson()));
+      final catalogCompleter = Completer<Catalog>();
+      final shopCompleter = Completer<Shop?>();
+      var redraws = 0;
+
+      final container = ProviderContainer(retry: noRetry, overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
+        dioProvider.overrideWithValue(FakeHttp({}).dio()),
+        accountFileProvider.overrideWithValue(accountFile),
+        catalogProvider.overrideWith(() => _TestCatalog(catalogCompleter.future)),
+        shopProvider.overrideWith(() => _TestShop(shopCompleter.future)),
+        shopWidgetRedrawProvider.overrideWithValue(() async => redraws++),
+      ]);
+      addTearDown(container.dispose);
+
+      container.listen(shopWidgetProvider, (_, _) {});
+      await container.read(wishlistProvider.future);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      final snapshotFile = File('${dir.path}/widget_shop.json');
+      expect(snapshotFile.existsSync(), isFalse);
+
+      catalogCompleter.complete(catalog);
+      await container.read(catalogProvider.future);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(snapshotFile.existsSync(), isFalse);
+      expect(redraws, 0);
+
+      shopCompleter.complete(null);
+      await _waitUntil(() => snapshotFile.existsSync() && redraws == 1);
+      expect((jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>)['status'], 'noShop');
+    });
+
+    test('writes ok snapshot, updates on wishlist toggle, and writes signedOut on signOut', () async {
+      final accountFile = File('${dir.path}/account.json')..writeAsStringSync(jsonEncode(account.toJson()));
+      final shop = shopOf([odin, rgx, blade, aristocrat], DateTime.utc(2026, 11, 25));
+      final http = FakeHttp({
+        for (final s in [odin, rgx, blade, aristocrat]) Uri.parse(s.icon!).path: (200, 'img-${s.name}'),
+      });
+      var redraws = 0;
+
+      final container = ProviderContainer(retry: noRetry, overrides: [
+        filesDirProvider.overrideWithValue(dir.path),
+        dioProvider.overrideWithValue(http.dio()),
+        accountFileProvider.overrideWithValue(accountFile),
+        clearCookiesProvider.overrideWithValue(() async {}),
+        catalogProvider.overrideWith(() => _TestCatalog(Future.value(catalog))),
+        shopProvider.overrideWith(() => _TestShop(Future.value(shop))),
+        shopWidgetRedrawProvider.overrideWithValue(() async => redraws++),
+      ]);
+      addTearDown(container.dispose);
+
+      container.listen(shopWidgetProvider, (_, _) {});
+      final snapshotFile = File('${dir.path}/widget_shop.json');
+      await _waitUntil(() => redraws >= 1 && snapshotFile.existsSync());
+
+      var json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['status'], 'ok');
+      expect(json['wishlistHit'], isFalse);
+      expect(json['skins'], hasLength(4));
+      expect(Directory('${dir.path}/widget_thumbs').listSync(), hasLength(4));
+
+      await container.read(wishlistProvider.notifier).toggle(rgx.id);
+      await _waitUntil(() => redraws >= 2);
+      json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['wishlistHit'], isTrue);
+      expect((json['skins'] as List)[1]['starred'], isTrue);
+
+      await container.read(authProvider.notifier).signOut();
+      await _waitUntil(() => redraws >= 3);
+      json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
+      expect(json['status'], 'signedOut');
+      expect(Directory('${dir.path}/widget_thumbs').listSync(), isEmpty);
+    });
+
+    testWidgets('Shell keeps shopWidgetProvider alive and calls injected redraw', (tester) async {
+      const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathProviderChannel, (_) async => dir.path);
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(pathProviderChannel, null));
+
+      final accountFile = File('${dir.path}/account.json')..writeAsStringSync(jsonEncode(account.toJson()));
+      final shop = shopOf([odin, rgx, blade, aristocrat], DateTime.now().add(const Duration(hours: 5)));
+      final http = FakeHttp({
+        for (final s in [odin, rgx, blade, aristocrat]) Uri.parse(s.icon!).path: (200, 'img-${s.name}'),
+      });
+      var redraws = 0;
+
+      await tester.pumpWidget(appScope(
+        overrides: [
+          filesDirProvider.overrideWithValue(dir.path),
+          dioProvider.overrideWithValue(http.dio()),
+          catalogStoreProvider.overrideWithValue(CatalogStore(Directory('${dir.path}/catalog'), http.dio())),
+          accountFileProvider.overrideWithValue(accountFile),
+          reauthProvider.overrideWithValue(
+              () async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1)))),
+          clearCookiesProvider.overrideWithValue(() async {}),
+          catalogProvider.overrideWith(() => _TestCatalog(Future.value(catalog))),
+          shopProvider.overrideWith(() => _TestShop(Future.value(shop))),
+          shopWidgetRedrawProvider.overrideWithValue(() async => redraws++),
+        ],
+        child: const ValoApp(),
+      ));
+
+      final snapshotFile = File('${dir.path}/widget_shop.json');
+      final limit = DateTime.now().add(const Duration(seconds: 5));
+      while (redraws < 1 && DateTime.now().isBefore(limit)) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+      expect(redraws, greaterThanOrEqualTo(1));
+      expect((jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>)['status'], 'ok');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
     });
   });
 }

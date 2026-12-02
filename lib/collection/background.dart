@@ -18,6 +18,7 @@ import '../common/json_cache.dart';
 import '../common/providers.dart';
 import '../riot/errors.dart';
 import '../shop/shop_controller.dart';
+import '../shop/widget_snapshot.dart';
 import 'alerts.dart';
 import 'history.dart';
 import 'wishlist.dart';
@@ -74,6 +75,7 @@ Future<CheckResult> runShopCheck({
   required Notify notify,
   required DateTime now,
   bool ignoreCache = false,
+  Future<void> Function()? redraw,
 }) async {
   final alerts = await container.read(alertsProvider.future);
   final session = container.read(authProvider);
@@ -87,7 +89,62 @@ Future<CheckResult> runShopCheck({
       ? ((outcome: const Skipped('shop already loaded'), nextRun: nextCheckAfter(lastReset)), const <String>[])
       : await _fetchAndAnnounce(container, alerts, notify, lastReset, now, refetch: ignoreCache);
   await container.read(alertsProvider.notifier).recordCheck(at: now, result: describeCheck(result.outcome), announced: announced);
+  await _writeWidgetFromCheck(container, result.outcome, redraw);
   return result;
+}
+
+Future<void> _writeWidgetFromCheck(
+  ProviderContainer container,
+  CheckOutcome outcome,
+  Future<void> Function()? redraw,
+) async {
+  try {
+    final WidgetSnapshot snapshot;
+    switch (outcome) {
+      case Checked():
+        final shop = container.read(shopProvider).value;
+        if (shop == null) return;
+        snapshot = widgetSnapshot(
+          session: container.read(authProvider),
+          shop: shop,
+          wishlist: container.read(wishlistProvider).value ?? const {},
+          catalog: container.read(catalogProvider).value,
+        );
+      case SessionEnded():
+        snapshot = const WidgetSnapshot(status: WidgetStatus.sessionExpired);
+      case Skipped(reason: 'shop already loaded'):
+        final shop = await container.read(shopProvider.future);
+        if (shop == null) return;
+        Catalog? catalog;
+        try {
+          catalog = await container.read(catalogProvider.future);
+        } on Object {
+          catalog = null;
+        }
+        Set<SkinId> wishlist;
+        try {
+          wishlist = await container.read(wishlistProvider.future);
+        } on Object {
+          wishlist = const {};
+        }
+        snapshot = widgetSnapshot(
+          session: container.read(authProvider),
+          shop: shop,
+          wishlist: wishlist,
+          catalog: catalog,
+        );
+      case Skipped() || Failed():
+        return;
+    }
+    await writeShopWidget(
+      filesDir: container.read(filesDirProvider),
+      snapshot: snapshot,
+      dio: container.read(dioProvider),
+      redraw: redraw ?? container.read(shopWidgetRedrawProvider),
+    );
+  } on Object {
+    // A widget failure never changes the check's outcome or its next run.
+  }
 }
 
 Future<(CheckResult, List<String>)> _fetchAndAnnounce(
@@ -176,6 +233,7 @@ Future<void> backgroundCheck() async {
     final container = ProviderContainer(retry: noRetry, overrides: [
       ...deviceOverrides(files, dio),
       catalogProvider.overrideWith(_SavedCatalog.new),
+      shopWidgetRedrawProvider.overrideWithValue(() => _channel.invokeMethod('updateShopWidget')),
       reauthProvider.overrideWithValue(() async => httpReauth(
             dio,
             cookies: await _channel.invokeMethod<String>('cookies', _authOrigin),
@@ -189,6 +247,7 @@ Future<void> backgroundCheck() async {
         notify: (id, title, body) => _channel.invokeMethod('notify', {'id': id, 'title': title, 'body': body}),
         now: DateTime.now(),
         ignoreCache: force,
+        redraw: () => _channel.invokeMethod('updateShopWidget'),
       ))
           .nextRun;
     } finally {
