@@ -2,6 +2,8 @@ package dev.personal.valo_companion
 
 import android.Manifest
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -85,12 +87,27 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
+                "canPinShopWidget" -> result.success(canPinShopWidget())
+                "requestPinShopWidget" -> result.success(requestPinShopWidget())
                 else -> result.notImplemented()
             }
         }
     }
 
     private fun notificationsAllowed() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+
+    private fun canPinShopWidget(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val manager = getSystemService(AppWidgetManager::class.java) ?: return false
+        return manager.isRequestPinAppWidgetSupported
+    }
+
+    private fun requestPinShopWidget(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val manager = getSystemService(AppWidgetManager::class.java) ?: return false
+        if (!manager.isRequestPinAppWidgetSupported) return false
+        return manager.requestPinAppWidget(ComponentName(this, ShopWidgetProvider::class.java), null, null)
+    }
 
     private fun requestNotifications(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

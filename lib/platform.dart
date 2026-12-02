@@ -39,3 +39,20 @@ Future<void> openAppSettings() => _channel.invokeMethod('openAppSettings');
 
 /// Asks Android to redraw the home screen shop widget from `widget_shop.json`.
 Future<void> updateShopWidget() => _channel.invokeMethod('updateShopWidget');
+
+Future<bool> _invokeBool(String method) async {
+  try {
+    return (await _channel.invokeMethod<bool>(method)) ?? false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
+/// Whether at least one shop widget is currently placed on the home screen.
+Future<bool> hasShopWidget() => _invokeBool('hasShopWidget');
+
+/// Whether the current launcher supports pinning the shop widget from inside the app.
+Future<bool> canPinShopWidget() => _invokeBool('canPinShopWidget');
+
+/// Asks Android to pin the shop widget to the home screen.
+Future<bool> requestPinShopWidget() => _invokeBool('requestPinShopWidget');

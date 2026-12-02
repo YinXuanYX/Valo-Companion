@@ -48,6 +48,8 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
       ref.invalidate(alertsProvider);
       ref.invalidate(shopHistoryProvider);
       ref.invalidate(notificationsAllowedProvider);
+      ref.invalidate(hasShopWidgetProvider);
+      ref.invalidate(canPinShopWidgetProvider);
     });
   }
 
@@ -422,6 +424,11 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     }
   }
 
+  Future<void> _pinWidget() async {
+    unawaited(HapticFeedback.selectionClick());
+    await ref.read(requestPinShopWidgetProvider)();
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -429,6 +436,8 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     final on = alerts.enabled;
     final last = alerts.lastCheckAt;
     final reset = widget.resetAt;
+    final canPin = ref.watch(canPinShopWidgetProvider).value == true;
+    final hasWidget = ref.watch(hasShopWidgetProvider).value;
     final status = [
       if (last != null)
         'Last check ${_sameDay(last) ? '' : '${dayMonth(last)} '}${clockTime(last)} · ${alerts.lastResult ?? ''}',
@@ -477,6 +486,21 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
             onPressed: () => openAppSettings(),
             style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
             child: const Text('BATTERY SETTINGS'),
+          ),
+        ],
+        if (canPin && hasWidget == false) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _pinWidget,
+                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
+                icon: const Icon(Icons.widgets_outlined, size: 18),
+                label: const Text('ADD WIDGET TO HOME SCREEN'),
+              ),
+            ),
           ),
         ],
       ]),
