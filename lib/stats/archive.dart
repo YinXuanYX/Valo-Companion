@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../common/json_cache.dart';
+import 'match_detail.dart';
 import 'model.dart';
 
 /// Cached match-history query state for one queue.
@@ -21,9 +22,27 @@ class MatchArchive {
 
   Directory get dir => Directory('$filesDir/match_archive/$puuid');
   File get indexFile => File('${dir.path}/index.json');
+  File detailFile(String matchId) => File('${dir.path}/details/$matchId.json');
 
   static Future<void> _writes = Future.value();
   static Future<void> _migrations = Future.value();
+
+  /// Returns whether `<folder>/details/<matchId>.json` exists on disk.
+  Future<bool> hasDetail(String matchId) => detailFile(matchId).exists();
+
+  /// Loads a pruned [MatchDetail] from `<folder>/details/<matchId>.json`.
+  /// Returns null when missing, corrupt, or from a different schema version.
+  Future<MatchDetail?> loadDetail(String matchId) async {
+    try {
+      return MatchDetail.fromJson(jsonDecode(await detailFile(matchId).readAsString()));
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Writes [detail] atomically to `<folder>/details/<matchId>.json`.
+  Future<void> saveDetail(MatchDetail detail) =>
+      _enqueueWrite(() => writeJsonAtomically(detailFile(detail.matchId), detail.toJson()));
 
   /// Loads saved match lines and queue history from `<folder>/index.json`.
   /// Returns empty maps when the file is missing or corrupt.
@@ -89,7 +108,10 @@ class MatchArchive {
     final fallbackLines = incomingWins ? diskLines : lines;
     final mergedLines = Map<String, MatchLine>.of(primaryLines);
     for (final e in fallbackLines.entries) {
-      mergedLines.putIfAbsent(e.key, () => e.value);
+      final existing = mergedLines[e.key];
+      if (existing == null || (incomingWins && existing.detail == DetailState.none && e.value.detail != DetailState.none)) {
+        mergedLines[e.key] = e.value;
+      }
     }
 
     final primaryHistory = incomingWins ? history : diskHistory;

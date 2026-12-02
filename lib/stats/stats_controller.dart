@@ -7,8 +7,10 @@ import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../common/providers.dart';
+import '../riot/client.dart';
 import '../riot/providers.dart';
 import 'archive.dart';
+import 'match_detail.dart';
 import 'model.dart';
 
 final class StatsView {
@@ -26,8 +28,29 @@ final class StatsView {
   final Object? error;
 }
 
-/// Match-details requests in flight, so overlapping queries (this act and all matches) send each one once.
-final _matchRequestsProvider = Provider<Map<String, Future<Object?>>>((_) => {});
+/// Match-details requests in flight, so overlapping queries and lazy detail loads send each one once.
+final matchRequestsProvider = Provider<Map<String, Future<Object?>>>((_) => {});
+
+Future<Object?> _fetchMatchDetailsRaw(
+  RiotClient client,
+  Map<String, Future<Object?>> inFlight,
+  String matchId,
+) =>
+    inFlight[matchId] ??= client.get('/match-details/v1/matches/$matchId').whenComplete(() {
+      inFlight.remove(matchId);
+    });
+
+Future<({MatchDetail? detail, MatchLine? line})> _parseAndSaveMatch(
+  MatchArchive archive,
+  String puuid,
+  Map<String, dynamic> raw,
+) async {
+  final detail = parseMatchDetail(raw);
+  if (detail != null) await archive.saveDetail(detail);
+  final parsed = parseMatch(raw, puuid);
+  final line = parsed != null && detail != null ? parsed.withDetail(detail, puuid) : parsed;
+  return (detail: detail, line: line);
+}
 
 final statsProvider = AsyncNotifierProvider.family<StatsController, StatsView?, StatsQuery>(StatsController.new);
 
@@ -65,10 +88,11 @@ class StatsController extends AsyncNotifier<StatsView?> {
     final puuid = session.account.puuid.value;
 
     await MatchArchive.migrateLegacy(ref.read(filesDirProvider));
-    final (cachedLines, cachedHistory) = await _archive(puuid).load();
+    final archive = _archive(puuid);
+    final (cachedLines, cachedHistory) = await archive.load();
 
     final client = ref.read(riotClientProvider);
-    final inFlight = ref.read(_matchRequestsProvider);
+    final inFlight = ref.read(matchRequestsProvider);
     final catalog = await ref.watch(catalogProvider.future);
     final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
 
@@ -191,12 +215,11 @@ class StatsController extends AsyncNotifier<StatsView?> {
       if (i > 0 && requestGap > Duration.zero) await Future<void>.delayed(requestGap);
       final id = missingIds[i];
       try {
-        final raw = await (inFlight[id] ??= client.get('/match-details/v1/matches/$id').whenComplete(() {
-          inFlight.remove(id);
-        }));
+        final raw = await _fetchMatchDetailsRaw(client, inFlight, id);
         if (!ref.mounted) return null;
         if (raw is Map<String, dynamic>) {
-          final line = parseMatch(raw, puuid);
+          final (:detail, :line) = await _parseAndSaveMatch(archive, puuid, raw);
+          if (!ref.mounted) return null;
           if (line != null) cachedLines[id] = line;
         }
         loaded++;

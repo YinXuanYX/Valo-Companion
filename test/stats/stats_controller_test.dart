@@ -13,6 +13,7 @@ import 'package:valo_companion/common/json_cache.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/riot/errors.dart';
 import 'package:valo_companion/stats/archive.dart';
+import 'package:valo_companion/stats/match_detail.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -28,6 +29,21 @@ class _FakeCatalogNotifier extends CatalogNotifier {
 
   @override
   Future<Catalog> build() async => _catalog;
+}
+
+Map<String, dynamic> fixtureMatchDetails(
+  String fileName, {
+  String? matchId,
+  int? startMillis,
+  String? queueId,
+}) {
+  final raw = jsonDecode(File('test/fixtures/riot/$fileName').readAsStringSync()) as Map<String, dynamic>;
+  final info = Map<String, dynamic>.from(raw['matchInfo'] as Map<String, dynamic>);
+  if (matchId != null) info['matchId'] = matchId;
+  if (startMillis != null) info['gameStartMillis'] = startMillis;
+  if (queueId != null) info['queueID'] = queueId;
+  raw['matchInfo'] = info;
+  return raw;
 }
 
 Map<String, dynamic> makeMatchDetails(String matchId, {int startMillis = 1732410000000}) => {
@@ -443,5 +459,78 @@ void main() {
     expect(view.lines.first.roundsLost, 13);
     expect(view.lines.last.outcome, MatchOutcome.draw);
     expect(legacyFile.existsSync(), isFalse);
+  });
+
+  test('newly fetched match saves both the detail file and an enriched line with one request', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    final raw = fixtureMatchDetails('match_details_overtime.json', matchId: 'm-ot', startMillis: startMillis);
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-ot', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+    http.routes['/match-details/v1/matches/m-ot'] = (200, jsonEncode(raw));
+
+    final view = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, RecentRange(1)));
+    expect(view, isNotNull);
+    expect(view!.lines, hasLength(1));
+
+    final line = view.lines.single;
+    expect(line.mvp, MvpKind.match);
+    expect(line.lobbyAvgTier, 15);
+    expect(line.durationMs, 2799348);
+    expect(line.puuids, hasLength(9));
+    expect(line.puuids, isNot(contains('puuid-1')));
+    expect(line.placement, isNull);
+    expect(line.detail, DetailState.saved);
+
+    final archive = MatchArchive(dir.path, puuid);
+    final savedDetail = await archive.loadDetail('m-ot');
+    expect(savedDetail, equals(parseMatchDetail(raw)));
+
+    final (savedLines, _) = await archive.load();
+    expect(savedLines['m-ot'], equals(line));
+    expect(http.requests.where((r) => r == '/match-details/v1/matches/m-ot'), hasLength(1));
+  });
+
+  test('Deathmatch fixture sets placement and leaves mvp as none unless match MVP', () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    final raw = fixtureMatchDetails('match_details_deathmatch.json', matchId: 'm-dm', startMillis: startMillis);
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-dm', 'GameStartTime': startMillis, 'QueueID': 'deathmatch'},
+        ],
+      }),
+    );
+    http.routes['/match-details/v1/matches/m-dm'] = (200, jsonEncode(raw));
+
+    final view = await fetchStats(app(), const StatsQuery(StatsQueue.deathmatch, RecentRange(1)));
+    expect(view!.lines, hasLength(1));
+    expect(view.lines.single.placement, 8);
+    expect(view.lines.single.mvp, MvpKind.none);
+    expect(view.lines.single.puuids, hasLength(11));
+    expect(view.lines.single.detail, DetailState.saved);
+
+    // Match MVP in Deathmatch gets MvpKind.match and placement 1.
+    puuid = 'p6';
+    http.routes['/match-history/v1/history/p6'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-dm', 'GameStartTime': startMillis, 'QueueID': 'deathmatch'},
+        ],
+      }),
+    );
+    final winnerView = await fetchStats(app(), const StatsQuery(StatsQueue.deathmatch, RecentRange(1)));
+    expect(winnerView!.lines.single.placement, 1);
+    expect(winnerView.lines.single.mvp, MvpKind.match);
   });
 }

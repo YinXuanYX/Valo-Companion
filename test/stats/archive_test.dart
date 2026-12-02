@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valo_companion/common/json_cache.dart';
 import 'package:valo_companion/stats/archive.dart';
+import 'package:valo_companion/stats/match_detail.dart';
 import 'package:valo_companion/stats/model.dart';
 
 import '../support/temp_dir.dart';
@@ -236,6 +237,50 @@ void main() {
       await legacyFile.writeAsString(jsonEncode({'owner': '', 'fetchedAt': DateTime.utc(2026).toIso8601String(), 'data': <String, Object?>{}}));
       await MatchArchive.migrateLegacy(dir.path);
       expect(legacyFile.existsSync(), isFalse);
+    });
+  });
+
+  group('detail storage', () {
+    test('saveDetail writes atomically and round-trips through loadDetail and hasDetail', () async {
+      final archive = MatchArchive(dir.path, 'puuid-1');
+      final raw = jsonDecode(File('test/fixtures/riot/match_details_regulation.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final detail = parseMatchDetail(raw)!;
+
+      expect(await archive.hasDetail(detail.matchId), isFalse);
+      expect(await archive.loadDetail(detail.matchId), isNull);
+
+      await archive.saveDetail(detail);
+
+      expect(await archive.hasDetail(detail.matchId), isTrue);
+      expect(archive.detailFile(detail.matchId).path, endsWith('/match_archive/puuid-1/details/${detail.matchId}.json'));
+      expect(await archive.loadDetail(detail.matchId), equals(detail));
+    });
+
+    test('loadDetail returns null for corrupt JSON or a different schema version', () async {
+      final archive = MatchArchive(dir.path, 'puuid-1');
+      final file = archive.detailFile('m-bad');
+      await file.parent.create(recursive: true);
+
+      await file.writeAsString('{corrupt');
+      expect(await archive.hasDetail('m-bad'), isTrue);
+      expect(await archive.loadDetail('m-bad'), isNull);
+
+      final raw = jsonDecode(File('test/fixtures/riot/match_details_surrender.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final json = parseMatchDetail(raw)!.toJson()..['v'] = 2;
+      await file.writeAsString(jsonEncode(json));
+      expect(await archive.loadDetail('m-bad'), isNull);
+    });
+
+    test('concurrent save with DetailState.none does not overwrite saved or gone detail state on disk', () async {
+      final archive = MatchArchive(dir.path, 'puuid-1');
+      await archive.save({'m-1': _line('m-1').withDetailState(DetailState.saved)}, const {});
+      await archive.save({'m-1': _line('m-1'), 'm-2': _line('m-2')}, const {});
+
+      final (lines, _) = await archive.load();
+      expect(lines['m-1']!.detail, DetailState.saved);
+      expect(lines['m-2']!.detail, DetailState.none);
     });
   });
 }

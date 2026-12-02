@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+import 'match_detail.dart';
+
+export 'match_detail.dart' show MvpKind;
+
 /// Queues offered by the API and stats filters.
 enum StatsQueue {
   competitive('competitive', 'Competitive'),
@@ -73,6 +77,22 @@ final class StatsQuery {
 /// Match result for the signed-in player's team.
 enum MatchOutcome { win, loss, draw }
 
+/// Whether the pruned [MatchDetail] for a match is available on disk or gone (404).
+enum DetailState { none, saved, gone }
+
+final _mvpByName = MvpKind.values.asNameMap();
+final _detailByName = DetailState.values.asNameMap();
+const _unset = Object();
+
+bool _listEquals<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
 /// The signed-in player's numbers for ONE match.
 final class MatchLine {
   const MatchLine({
@@ -99,6 +119,12 @@ final class MatchLine {
     required this.kastRounds,
     required this.plants,
     required this.defuses,
+    this.mvp = MvpKind.none,
+    this.lobbyAvgTier,
+    this.durationMs,
+    this.puuids = const [],
+    this.placement,
+    this.detail = DetailState.none,
   });
 
   final String matchId;
@@ -124,6 +150,83 @@ final class MatchLine {
   final int kastRounds;
   final int plants;
   final int defuses;
+  final MvpKind mvp;
+  final int? lobbyAvgTier;
+  final int? durationMs;
+  final List<String> puuids;
+  final int? placement;
+  final DetailState detail;
+
+  /// Returns a copy enriched with summary fields from [d].
+  MatchLine withDetail(MatchDetail d, String puuid) {
+    final idx = d.indexOf(puuid);
+    final mvp = idx != null ? d.mvpOf(idx) : MvpKind.none;
+    final puuids = List<String>.unmodifiable([
+      for (final p in d.players)
+        if (p.puuid != puuid) p.puuid,
+    ]);
+    int? placement;
+    if (!d.isTwoTeam && idx != null) {
+      final teamId = d.players[idx].teamId;
+      for (final t in d.teams) {
+        if (t.teamId == teamId) {
+          placement = 1 + d.teams.where((other) => other.numPoints > t.numPoints).length;
+          break;
+        }
+      }
+    }
+    return _copyWith(
+      mvp: mvp,
+      lobbyAvgTier: d.lobbyAvgTier,
+      durationMs: d.durationMs,
+      puuids: puuids,
+      placement: placement,
+      detail: DetailState.saved,
+    );
+  }
+
+  /// Returns a copy with an updated [detail] state.
+  MatchLine withDetailState(DetailState detail) => _copyWith(detail: detail);
+
+  MatchLine _copyWith({
+    MvpKind? mvp,
+    Object? lobbyAvgTier = _unset,
+    Object? durationMs = _unset,
+    List<String>? puuids,
+    Object? placement = _unset,
+    DetailState? detail,
+  }) =>
+      MatchLine(
+        matchId: matchId,
+        start: start,
+        queueId: queueId,
+        seasonId: seasonId,
+        mapId: mapId,
+        agentId: agentId,
+        outcome: outcome,
+        roundsPlayed: roundsPlayed,
+        roundsWon: roundsWon,
+        roundsLost: roundsLost,
+        kills: kills,
+        deaths: deaths,
+        assists: assists,
+        score: score,
+        damage: damage,
+        headshots: headshots,
+        bodyshots: bodyshots,
+        legshots: legshots,
+        firstKills: firstKills,
+        firstDeaths: firstDeaths,
+        kastRounds: kastRounds,
+        plants: plants,
+        defuses: defuses,
+        mvp: mvp ?? this.mvp,
+        lobbyAvgTier: identical(lobbyAvgTier, _unset) ? this.lobbyAvgTier : lobbyAvgTier as int?,
+        durationMs: identical(durationMs, _unset) ? this.durationMs : durationMs as int?,
+        puuids: puuids ?? this.puuids,
+        placement: identical(placement, _unset) ? this.placement : placement as int?,
+        detail: detail ?? this.detail,
+      );
 
   Map<String, dynamic> toJson() => {
         'matchId': matchId,
@@ -149,6 +252,12 @@ final class MatchLine {
         'kastRounds': kastRounds,
         'plants': plants,
         'defuses': defuses,
+        'mvp': mvp.name,
+        if (lobbyAvgTier != null) 'lobbyAvgTier': lobbyAvgTier,
+        if (durationMs != null) 'durationMs': durationMs,
+        'puuids': puuids,
+        if (placement != null) 'placement': placement,
+        'detail': detail.name,
       };
 
   factory MatchLine.fromJson(Map<String, dynamic> json) {
@@ -165,6 +274,14 @@ final class MatchLine {
     } else {
       outcome = MatchOutcome.loss;
     }
+    final mvpName = json['mvp'] as String?;
+    final mvp = mvpName == null ? MvpKind.none : (_mvpByName[mvpName] ?? MvpKind.none);
+    final puuidsRaw = json['puuids'];
+    final puuids = puuidsRaw is List
+        ? List<String>.unmodifiable([for (final p in puuidsRaw) if (p is String) p])
+        : const <String>[];
+    final detailName = json['detail'] as String?;
+    final detail = detailName == null ? DetailState.none : (_detailByName[detailName] ?? DetailState.none);
     return MatchLine(
       matchId: json['matchId'] as String,
       start: DateTime.parse(json['start'] as String),
@@ -189,6 +306,12 @@ final class MatchLine {
       kastRounds: (json['kastRounds'] as num).toInt(),
       plants: (json['plants'] as num).toInt(),
       defuses: (json['defuses'] as num).toInt(),
+      mvp: mvp,
+      lobbyAvgTier: (json['lobbyAvgTier'] as num?)?.toInt(),
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      puuids: puuids,
+      placement: (json['placement'] as num?)?.toInt(),
+      detail: detail,
     );
   }
 
@@ -218,7 +341,13 @@ final class MatchLine {
           other.firstDeaths == firstDeaths &&
           other.kastRounds == kastRounds &&
           other.plants == plants &&
-          other.defuses == defuses;
+          other.defuses == defuses &&
+          other.mvp == mvp &&
+          other.lobbyAvgTier == lobbyAvgTier &&
+          other.durationMs == durationMs &&
+          _listEquals(other.puuids, puuids) &&
+          other.placement == placement &&
+          other.detail == detail;
 
   @override
   int get hashCode => Object.hash(
@@ -236,6 +365,14 @@ final class MatchLine {
         headshots,
         firstKills,
         kastRounds,
+        Object.hash(
+          mvp,
+          lobbyAvgTier,
+          durationMs,
+          Object.hashAll(puuids),
+          placement,
+          detail,
+        ),
       );
 }
 
