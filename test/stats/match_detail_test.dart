@@ -10,7 +10,7 @@ Map<String, dynamic> _loadFixture(String name) =>
 
 void main() {
   group('parseMatchDetail on fixtures', () {
-    test('regulation: players, tiers, parties, MVPs, lobbyAvgTier, riotIds, rounds, and economy', () {
+    test('regulation: players, tiers, parties, MVPs, lobbyAvgTier, rounds, and economy', () {
       final raw = _loadFixture('match_details_regulation.json');
       final detail = parseMatchDetail(raw);
       expect(detail, isNotNull);
@@ -38,18 +38,8 @@ void main() {
         'party-a',
         'party-a',
       ]);
-      expect(detail.riotIds, [
-        'Player2#T2',
-        'Player3#T3',
-        'Me#ME1',
-        'Player4#T4',
-        'Player5#T5',
-        'Player6#T6',
-        'Player7#T7',
-        'Player8#T8',
-        'Player9#T9',
-        'Player10#T10',
-      ]);
+      // Riot sends empty Riot IDs in match-details, so no player has one.
+      expect(detail.players.map((p) => p.riotId), everyElement(isNull));
 
       // Player 8 is both Blue's team MVP and match MVP; match MVP wins.
       expect(detail.mvpOf(8), MvpKind.match);
@@ -169,6 +159,10 @@ void main() {
       expect(detail.rounds[0].winningSide, isNull);
       expect(detail.rounds[0].attackingTeam, isNull);
       expect(detail.phases, [RoundPhase.firstHalf]);
+      // Each solo team names its own player as MVP; only the match MVP counts.
+      final kinds = [for (var i = 0; i < detail.players.length; i++) detail.mvpOf(i)];
+      expect(kinds.where((k) => k == MvpKind.team), isEmpty);
+      expect(kinds.where((k) => k == MvpKind.match), hasLength(1));
     });
 
     test('synthetic draw: both teams won=false with equal roundsWon and parseMatch returns draw', () {
@@ -200,7 +194,7 @@ void main() {
       for (final name in fixtures) {
         final raw = _loadFixture(name);
         final detail = parseMatchDetail(raw)!;
-        expect(detail.players[detail.indexOf('puuid-1')!].riotId, 'Me#ME1', reason: name);
+        expect(detail.indexOf('puuid-1'), isNotNull, reason: name);
         expect(parseMatch(raw, 'puuid-1'), isNotNull, reason: name);
 
         final json = detail.toJson();

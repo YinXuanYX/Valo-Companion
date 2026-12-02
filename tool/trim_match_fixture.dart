@@ -2,8 +2,9 @@
 //
 //   dart run tool/trim_match_fixture.dart <in.json> <out.json> --me <puuid> [--synthetic-draw]
 //
-// Strips unused top-level/matchInfo/player/location fields and replaces every PUUID, Riot ID, partyId, and matchId
-// so committed fixtures contain no real player identifiers while remaining valid for parseMatch and parseMatchDetail.
+// Strips unused top-level/matchInfo/player/location fields and replaces every PUUID, partyId, and matchId so committed
+// fixtures contain no real player identifiers while remaining valid for parseMatch and parseMatchDetail. Riot IDs are
+// written empty, as Riot itself sends them in match-details.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -58,7 +59,6 @@ void main(List<String> args) {
   }
 
   final puuidMap = <String, String>{};
-  final nameMap = <String, ({String gameName, String tagLine})>{};
   final partyMap = <String, String>{};
   var otherNum = 2;
 
@@ -66,11 +66,8 @@ void main(List<String> args) {
     final subject = p['subject'] as String;
     if (subject == me) {
       puuidMap[subject] = 'puuid-1';
-      nameMap[subject] = (gameName: 'Me', tagLine: 'ME1');
     } else {
-      final n = otherNum++;
-      puuidMap[subject] = 'p$n';
-      nameMap[subject] = (gameName: 'Player$n', tagLine: 'T$n');
+      puuidMap[subject] = 'p${otherNum++}';
     }
     final party = p['partyId'] as String?;
     if (party != null && party.isNotEmpty) {
@@ -89,7 +86,7 @@ void main(List<String> args) {
   matchInfo['matchId'] = matchId;
 
   final players = <Map<String, Object?>>[
-    for (final p in rawPlayers) _trimPlayer(p, puuidMap, nameMap, partyMap),
+    for (final p in rawPlayers) _trimPlayer(p, puuidMap, partyMap),
   ];
 
   final teams = <Map<String, Object?>>[
@@ -179,19 +176,17 @@ String _partyName(int index) {
 Map<String, Object?> _trimPlayer(
   Map<String, dynamic> p,
   Map<String, String> puuidMap,
-  Map<String, ({String gameName, String tagLine})> nameMap,
   Map<String, String> partyMap,
 ) {
   final origSubject = p['subject'] as String;
-  final names = nameMap[origSubject]!;
   final rawStats = p['stats'] as Map<String, dynamic>? ?? const {};
   final rawParty = p['partyId'] as String? ?? '';
   final rawTeam = p['teamId'] as String? ?? '';
 
   return {
     'subject': puuidMap[origSubject]!,
-    'gameName': names.gameName,
-    'tagLine': names.tagLine,
+    'gameName': '',
+    'tagLine': '',
     'teamId': puuidMap[rawTeam] ?? rawTeam,
     'partyId': partyMap[rawParty] ?? rawParty,
     'characterId': p['characterId'] ?? '',

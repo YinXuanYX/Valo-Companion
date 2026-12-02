@@ -58,7 +58,8 @@ final class DetailPlayer {
   final int deaths;
   final int assists;
 
-  String get riotId => '$gameName#$tagLine';
+  /// Null when Riot sends no name, which match-details does for every player as of 2026-12.
+  String? get riotId => gameName.isEmpty ? null : '$gameName#$tagLine';
 
   Map<String, Object?> _toJson() => {
         'id': puuid,
@@ -558,7 +559,7 @@ final class MatchDetail {
 
   MvpKind mvpOf(int player) {
     if (matchMvp == player) return MvpKind.match;
-    if (teams.any((t) => t.mvp == player)) return MvpKind.team;
+    if (isTwoTeam && teams.any((t) => t.mvp == player)) return MvpKind.team;
     return MvpKind.none;
   }
 
@@ -573,8 +574,6 @@ final class MatchDetail {
     }
     return count == 0 ? null : (sum / count).round();
   }
-
-  List<String> get riotIds => List<String>.unmodifiable([for (final p in players) p.riotId]);
 
   List<RoundPhase> get phases {
     if (!isTwoTeam) {
