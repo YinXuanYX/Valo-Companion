@@ -11,6 +11,7 @@ import 'images.dart';
 import 'match_card.dart';
 import 'riot_tab.dart';
 import 'stats_radar.dart';
+import 'shell.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -30,11 +31,21 @@ final careerViewProvider = NotifierProvider<CareerViewNotifier, CareerView>(Care
 enum _TrendMetric { all, acs, hsPct }
 
 /// Match history list and career stats behind shared Queue and Range filters.
-class CareerTab extends StatelessWidget {
+class CareerTab extends ConsumerStatefulWidget {
   const CareerTab({super.key});
 
   @override
+  ConsumerState<CareerTab> createState() => _CareerTabState();
+}
+
+class _CareerTabState extends ConsumerState<CareerTab> {
+  bool _opened = false;
+
+  @override
   Widget build(BuildContext context) {
+    // The shell builds every tab at start; match history loads only once Career is opened, as it did in v0.3.2.
+    _opened = _opened || ref.watch(selectedTabProvider) == AppTab.career;
+    if (!_opened) return const SizedBox.shrink();
     return const SignInGate(
       what: 'career',
       icon: Icons.insights,

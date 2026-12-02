@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:valo_companion/app/career_tab.dart';
+import 'package:valo_companion/app/shell.dart';
 import 'package:valo_companion/app/match_card.dart';
 import 'package:valo_companion/app/stats_radar.dart';
 import 'package:valo_companion/app/theme.dart';
@@ -83,6 +84,40 @@ void main() {
     deleteTempDir(dir);
   });
 
+  testWidgets('CareerTab loads nothing until the Career tab is first opened', (tester) async {
+    final account = writeAccount();
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    var builds = 0;
+    final container = ProviderContainer(overrides: [
+      dioProvider.overrideWithValue(FakeHttp({}).dio()),
+      filesDirProvider.overrideWithValue(dir.path),
+      accountFileProvider.overrideWithValue(account),
+      catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+      statsProvider(compQuery).overrideWith(() {
+        builds++;
+        return _FakeStatsNotifier(compQuery, StatsView(lines: [sampleLine], loaded: 1, total: 1));
+      }),
+    ]);
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+    ));
+    await tester.pumpAndSettle();
+    expect(builds, 0);
+    expect(find.text('MATCHES'), findsNothing);
+
+    container.read(selectedTabProvider.notifier).select(AppTab.career);
+    await tester.pumpAndSettle();
+    expect(builds, 1);
+    expect(find.byType(MatchCard), findsOneWidget);
+
+    container.read(selectedTabProvider.notifier).select(AppTab.shop);
+    await tester.pumpAndSettle();
+    expect(find.byType(MatchCard), findsOneWidget, reason: 'stays built once opened, like the other tabs');
+  });
+
   testWidgets('CareerTab opens on MATCHES and switches to STATS with radar, grid, trends, and breakdowns', (tester) async {
     final account = writeAccount();
     final compQuery = defaultStatsQuery(catalog, DateTime.now());
@@ -91,6 +126,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -146,6 +182,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -202,6 +239,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -237,6 +275,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -272,6 +311,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -332,6 +372,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -354,4 +395,10 @@ void main() {
     expect(find.text('1W - 1L - 1D'), findsOneWidget);
     expect(find.text('33%'), findsWidgets);
   });
+}
+
+/// Career is the open tab, as when the user has selected it.
+class _CareerSelected extends SelectedTabNotifier {
+  @override
+  AppTab build() => AppTab.career;
 }
