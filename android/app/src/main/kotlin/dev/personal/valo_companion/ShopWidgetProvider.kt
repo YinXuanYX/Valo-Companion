@@ -23,6 +23,7 @@ class ShopWidgetProvider : AppWidgetProvider() {
         private const val WIDE_MIN_WIDTH_DP = 360
         private const val TARGET_THUMB_WIDTH_PX = 200
         private const val FALLBACK_TIER_ARGB = 0xFF8E9AA3.toInt()
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
 
         private val CELL_IDS = intArrayOf(R.id.skin_cell_0, R.id.skin_cell_1, R.id.skin_cell_2, R.id.skin_cell_3)
         private val TIER_IDS = intArrayOf(R.id.skin_tier_0, R.id.skin_tier_1, R.id.skin_tier_2, R.id.skin_tier_3)
@@ -77,8 +78,10 @@ class ShopWidgetProvider : AppWidgetProvider() {
 
             val expiresAtMs = snapshot.expiresAtMs
             if (isOk && expiresAtMs != null) {
+                // The shop's own day, so a widget the launcher never redrew (Xiaomi) shows it is out of date.
+                val shopDay = DateFormat.format("d MMM", Date(expiresAtMs - DAY_MS))
                 val timeText = DateFormat.getTimeFormat(ctx).format(Date(expiresAtMs))
-                views.setTextViewText(R.id.widget_reset_time, "Resets $timeText")
+                views.setTextViewText(R.id.widget_reset_time, "$shopDay · resets $timeText")
                 views.setViewVisibility(R.id.widget_reset_time, View.VISIBLE)
             } else {
                 views.setViewVisibility(R.id.widget_reset_time, View.GONE)
