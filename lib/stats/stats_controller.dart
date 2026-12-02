@@ -64,9 +64,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
     if (session is! SignedIn) return null;
     final puuid = session.account.puuid.value;
 
-    final filesDir = ref.read(filesDirProvider);
-    await MatchArchive.migrateLegacy(filesDir);
-    final (cachedLines, cachedHistory) = await MatchArchive(filesDir, puuid).load();
+    await MatchArchive.migrateLegacy(ref.read(filesDirProvider));
+    final (cachedLines, cachedHistory) = await _archive(puuid).load();
 
     final client = ref.read(riotClientProvider);
     final inFlight = ref.read(_matchRequestsProvider);
@@ -227,12 +226,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
     return null;
   }
 
-  static Future<void> _writes = Future.value();
-
-  /// Every query's controller shares one archive per account, so writes queue up and merge with disk first.
-  Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, QueueHistory> history) {
-    final write = _writes.then((_) => _archive(puuid).save(lines, history));
-    _writes = write.catchError((Object _) {});
-    return write;
-  }
+  /// Every query's controller shares one archive per account; [MatchArchive.save] queues and merges writes.
+  Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, QueueHistory> history) =>
+      _archive(puuid).save(lines, history);
 }
