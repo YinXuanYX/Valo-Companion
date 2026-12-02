@@ -50,6 +50,8 @@ final class SkinChroma {
   final ChromaId id;
   final String name;
   final String? icon, render, swatch, video;
+
+  String? get image => render ?? icon;
 }
 
 final class Skin {

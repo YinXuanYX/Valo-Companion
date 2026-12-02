@@ -57,8 +57,8 @@ final class LoadoutRow {
   final SkinChroma? chroma;
   final Accessory? buddy;
 
-  /// The equipped variant's art; the base variant often has no icon, so fall back to its render, then the skin.
-  String? get image => chroma?.icon ?? chroma?.render ?? skin?.icon ?? weapon?.icon;
+  /// The equipped variant's art, falling back to the skin and then the weapon.
+  String? get image => chroma?.image ?? skin?.icon ?? weapon?.icon;
 
   /// "Reaver Vandal" for the base variant, the variant's own name ("Reaver Vandal Level 4 (Variant 2 Red)")
   /// otherwise.

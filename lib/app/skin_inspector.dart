@@ -59,7 +59,7 @@ class _InspectorState extends ConsumerState<_Inspector> {
     final tier = skin.tier;
     final color = tier == null ? Palette.muted : Color(tier.argb);
     final text = Theme.of(context).textTheme;
-    final image = chroma?.render ?? chroma?.icon ?? skin.icon;
+    final image = chroma?.image ?? skin.icon;
     final starred = ref.watch(wishlistProvider).value?.contains(skin.id) ?? false;
     final history = ref.watch(shopHistoryProvider).value;
     final seen = history?.sightings(widget.catalog)[skin.id];
@@ -141,7 +141,7 @@ class _InspectorState extends ConsumerState<_Inspector> {
                     opacity: _locked(c) ? 0.35 : 1,
                     child: ClipPath(
                       clipper: const ShapeBorderClipper(shape: CutCornerBorder(cut: 8)),
-                      child: SkinImage(c.swatch ?? c.icon, width: 44, height: 44),
+                      child: SkinImage(c.swatch ?? c.image, width: 44, height: 44),
                     ),
                   ),
                   if (_locked(c)) const Icon(Icons.lock, size: 18),

@@ -108,8 +108,8 @@ Catalog parseCatalog({
             : (tier == null && name.startsWith('Random Favorite'))
                 ? SkinKind.randomFavorite
                 : SkinKind.normal,
-        // skin.displayIcon is null for some skins; level 1's icon is the shop art.
-        icon: s['displayIcon'] as String? ?? levels.firstOrNull?.icon ?? weapon.icon,
+        // Prefer base chroma fullRender; skin.displayIcon is null or a broken placeholder on some skins.
+        icon: chromas.firstOrNull?.render ?? levels.firstOrNull?.icon ?? s['displayIcon'] as String? ?? weapon.icon,
         levels: levels,
         chromas: chromas,
       );
