@@ -166,7 +166,7 @@ Future<(CheckResult, List<String>)> _fetchAndAnnounce(
     return ((outcome: Checked(hits), nextRun: nextCheckAfter(shop.dailyExpiresAt)), announced);
   } on SessionExpired {
     if (alerts.notify) {
-      await notify(sessionNotification, 'Riot session expired', 'Open Valo Companion and sign in to keep shop alerts on.');
+      await notify(sessionNotification, 'Riot session expired', 'Open Valo Companion and sign in to keep the daily check on.');
     }
     return ((outcome: const SessionEnded(), nextRun: null), const <String>[]);
   } on Object catch (e) {
