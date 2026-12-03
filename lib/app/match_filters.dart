@@ -27,15 +27,18 @@ class CareerFilterNotifier extends Notifier<MatchFilter> {
     state = state.copyWith(agentId: () => state.agentId == agentId ? null : agentId);
   }
 
-  /// Keeps text and outcome while dropping any selected map or agent absent from [lines].
-  void retainAvailable(List<MatchLine> lines) {
+  /// Keeps text while dropping map, agent, and outcome filters hidden for [lines] and [queue].
+  void retainAvailable(List<MatchLine> lines, {StatsQueue? queue}) {
     final mapId = state.mapId;
     final agentId = state.agentId;
-    if (mapId == null && agentId == null) return;
+    final dropOutcome = queue != null &&
+        state.outcome != OutcomeFilter.all &&
+        !visibleOutcomeFilters(queue, lines, selected: state.outcome).contains(state.outcome);
     final keepMap = mapId != null && lines.any((l) => l.mapId == mapId);
     final keepAgent = agentId != null && lines.any((l) => l.agentId == agentId);
-    if (keepMap == (mapId != null) && keepAgent == (agentId != null)) return;
+    if (!dropOutcome && keepMap == (mapId != null) && keepAgent == (agentId != null)) return;
     state = state.copyWith(
+      outcome: dropOutcome ? OutcomeFilter.all : null,
       mapId: () => keepMap ? mapId : null,
       agentId: () => keepAgent ? agentId : null,
     );
@@ -50,10 +53,16 @@ final careerFilterProvider = NotifierProvider<CareerFilterNotifier, MatchFilter>
 
 /// Search box and outcome/map/agent filter chips shown above the Career match list.
 class MatchFilterBar extends ConsumerStatefulWidget {
-  const MatchFilterBar({super.key, required this.lines, required this.catalog});
+  const MatchFilterBar({
+    super.key,
+    required this.lines,
+    required this.catalog,
+    required this.queue,
+  });
 
   final List<MatchLine> lines;
   final Catalog catalog;
+  final StatsQueue queue;
 
   @override
   ConsumerState<MatchFilterBar> createState() => _MatchFilterBarState();
@@ -88,6 +97,12 @@ class _MatchFilterBarState extends ConsumerState<MatchFilterBar> {
       }
     });
 
+    final outcomes = visibleOutcomeFilters(widget.queue, widget.lines, selected: filter.outcome);
+    if (filter.outcome != OutcomeFilter.all && !outcomes.contains(filter.outcome)) {
+      Future.microtask(() {
+        if (mounted) notifier.setOutcome(OutcomeFilter.all);
+      });
+    }
     final maps = mapsIn(widget.lines, widget.catalog);
     final agents = agentsIn(widget.lines, widget.catalog);
     final showMapAgentRow = maps.length > 1 || agents.length > 1;
@@ -119,18 +134,20 @@ class _MatchFilterBarState extends ConsumerState<MatchFilterBar> {
               onChanged: notifier.setText,
             ),
           ),
-          const SizedBox(height: 8),
-          _chipRow([
-            for (final (value, label) in _outcomes)
-              ChoiceChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(label),
-                selected: filter.outcome == value,
-                onSelected: (_) => notifier.setOutcome(value),
-              ),
-          ]),
+          if (outcomes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _chipRow([
+              for (final value in outcomes)
+                ChoiceChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(_outcomeLabels[value]!),
+                  selected: filter.outcome == value,
+                  onSelected: (_) => notifier.setOutcome(value),
+                ),
+            ]),
+          ],
           if (showMapAgentRow) ...[
-            const SizedBox(height: 4),
+            SizedBox(height: outcomes.isNotEmpty ? 4 : 8),
             _chipRow([
               for (final mapId in maps)
                 ChoiceChip(
@@ -166,12 +183,12 @@ class _MatchFilterBarState extends ConsumerState<MatchFilterBar> {
     );
   }
 
-  static const _outcomes = [
-    (OutcomeFilter.all, 'ALL'),
-    (OutcomeFilter.wins, 'WINS'),
-    (OutcomeFilter.losses, 'LOSSES'),
-    (OutcomeFilter.draws, 'DRAWS'),
-  ];
+  static const _outcomeLabels = {
+    OutcomeFilter.all: 'ALL',
+    OutcomeFilter.wins: 'WINS',
+    OutcomeFilter.losses: 'LOSSES',
+    OutcomeFilter.draws: 'DRAWS',
+  };
 
   static Widget _chipRow(List<Widget> children) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,

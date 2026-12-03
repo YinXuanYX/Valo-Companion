@@ -3,6 +3,25 @@ import 'model.dart';
 
 enum OutcomeFilter { all, wins, losses, draws }
 
+/// Outcome filter chips shown for [queue] and [lines].
+///
+/// Deathmatch omits win/loss/draw chips; other queues include `DRAWS` only when
+/// [lines] contains at least one draw or [selected] is already [OutcomeFilter.draws].
+List<OutcomeFilter> visibleOutcomeFilters(
+  StatsQueue queue,
+  List<MatchLine> lines, {
+  OutcomeFilter selected = OutcomeFilter.all,
+}) {
+  if (queue == StatsQueue.deathmatch) return const [];
+  final hasDraw = selected == OutcomeFilter.draws || lines.any((l) => l.outcome == MatchOutcome.draw);
+  return [
+    OutcomeFilter.all,
+    OutcomeFilter.wins,
+    OutcomeFilter.losses,
+    if (hasDraw) OutcomeFilter.draws,
+  ];
+}
+
 /// In-memory filter for the Career match list.
 final class MatchFilter {
   const MatchFilter({

@@ -76,7 +76,10 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     final existing = ref.read(statsProvider(nextQuery)).value;
     if (existing != null) {
       _pendingPruneQuery = null;
-      ref.read(careerFilterProvider.notifier).retainAvailable(existing.lines);
+      ref.read(careerFilterProvider.notifier).retainAvailable(existing.lines, queue: nextQuery.queue);
+    } else if (nextQuery.queue == StatsQueue.deathmatch &&
+        ref.read(careerFilterProvider).outcome != OutcomeFilter.all) {
+      ref.read(careerFilterProvider.notifier).setOutcome(OutcomeFilter.all);
     }
   }
 
@@ -107,7 +110,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
       final view = next.value;
       if (view != null && _pendingPruneQuery == query) {
         _pendingPruneQuery = null;
-        ref.read(careerFilterProvider.notifier).retainAvailable(view.lines);
+        ref.read(careerFilterProvider.notifier).retainAvailable(view.lines, queue: query.queue);
       }
     });
 
@@ -117,7 +120,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
       final lines = statsAsync.value!.lines;
       _pendingPruneQuery = null;
       Future.microtask(() {
-        if (mounted) ref.read(careerFilterProvider.notifier).retainAvailable(lines);
+        if (mounted) ref.read(careerFilterProvider.notifier).retainAvailable(lines, queue: query.queue);
       });
     }
 
@@ -319,7 +322,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
 
     return Column(
       children: [
-        MatchFilterBar(lines: view.lines, catalog: catalog),
+        MatchFilterBar(lines: view.lines, catalog: catalog, queue: query.queue),
         Expanded(
           child: RefreshIndicator(
             color: Palette.red,

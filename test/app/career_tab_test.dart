@@ -15,6 +15,7 @@ import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/stats/match_filter.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -575,7 +576,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'omen');
-      await tester.tap(find.text('DRAWS'));
+      await tester.tap(find.text('WINS'));
       await tester.pumpAndSettle();
 
       expect(find.byType(MatchCard), findsNothing);
@@ -653,6 +654,89 @@ void main() {
       expect(f.outcome.name, 'wins');
       expect(find.byType(MatchCard), findsOneWidget);
       expect(find.text('BIND'), findsOneWidget);
+    });
+
+    testWidgets('hides DRAWS chip without draws, shows it with a draw, and hides outcomes on Deathmatch',
+        (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final unratedQuery = StatsQuery(StatsQueue.unrated, compQuery.range);
+      final dmQuery = StatsQuery(StatsQueue.deathmatch, compQuery.range);
+      final compView = StatsView(
+        lines: [
+          makeLine('c1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('c2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+      final unratedView = StatsView(
+        lines: [
+          makeLine('u1', mapId: bind, agentId: jett, outcome: MatchOutcome.win, queueId: 'unrated'),
+          makeLine('u2', mapId: bind, agentId: omen, outcome: MatchOutcome.draw, queueId: 'unrated'),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+      final dmView = StatsView(
+        lines: [
+          makeLine('d1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win, queueId: 'deathmatch'),
+          makeLine('d2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss, queueId: 'deathmatch'),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+
+      final container = ProviderContainer(overrides: [
+        selectedTabProvider.overrideWith(_CareerSelected.new),
+        dioProvider.overrideWithValue(FakeHttp({}).dio()),
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(account),
+        catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+        statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+        statsProvider(unratedQuery).overrideWith(() => _FakeStatsNotifier(unratedQuery, unratedView)),
+        statsProvider(dmQuery).overrideWith(() => _FakeStatsNotifier(dmQuery, dmView)),
+      ]);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Competitive without draws: ALL, WINS, LOSSES shown; DRAWS hidden.
+      expect(find.widgetWithText(ChoiceChip, 'ALL'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'WINS'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'LOSSES'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsNothing);
+
+      // Select WINS before leaving Competitive.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'WINS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsOneWidget);
+
+      // Unrated has a draw, so DRAWS chip appears.
+      await tester.tap(find.text('COMPETITIVE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UNRATED').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsOneWidget);
+
+      // Switching to Deathmatch hides outcome chips and resets selected WINS filter.
+      await tester.tap(find.text('UNRATED'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEATHMATCH').last);
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ChoiceChip, 'ALL'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'WINS'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'LOSSES'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsNothing);
+      expect(container.read(careerFilterProvider).outcome, OutcomeFilter.all);
+      expect(find.byType(MatchCard), findsNWidgets(2));
     });
   });
 }
