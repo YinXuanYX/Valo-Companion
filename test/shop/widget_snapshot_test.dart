@@ -22,6 +22,7 @@ import 'package:valo_companion/shop/widget_snapshot.dart';
 import '../catalog/parse_test.dart' show fixtureData, named, parse;
 import '../collection/history_test.dart' show shopOf;
 import '../support/fake_http.dart';
+import '../support/pump_until.dart';
 import '../support/temp_dir.dart';
 
 class _TestCatalog extends CatalogNotifier {
@@ -36,14 +37,6 @@ class _TestShop extends ShopController {
   final Future<Shop?> futureShop;
   @override
   Future<Shop?> build() => futureShop;
-}
-
-Future<void> _waitUntil(bool Function() done, {Duration timeout = const Duration(seconds: 5)}) async {
-  final limit = DateTime.now().add(timeout);
-  while (!done() && DateTime.now().isBefore(limit)) {
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-  await Future<void>.delayed(const Duration(milliseconds: 20));
 }
 
 void main() {
@@ -267,7 +260,7 @@ void main() {
       expect(redraws, 0);
 
       shopCompleter.complete(null);
-      await _waitUntil(() => snapshotFile.existsSync() && redraws == 1);
+      await waitUntil(() => snapshotFile.existsSync() && redraws == 1);
       expect((jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>)['status'], 'noShop');
     });
 
@@ -292,7 +285,7 @@ void main() {
 
       container.listen(shopWidgetProvider, (_, _) {});
       final snapshotFile = File('${dir.path}/widget_shop.json');
-      await _waitUntil(() => redraws >= 1 && snapshotFile.existsSync());
+      await waitUntil(() => redraws >= 1 && snapshotFile.existsSync());
 
       var json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
       expect(json['status'], 'ok');
@@ -301,13 +294,13 @@ void main() {
       expect(Directory('${dir.path}/widget_thumbs').listSync(), hasLength(4));
 
       await container.read(wishlistProvider.notifier).toggle(rgx.id);
-      await _waitUntil(() => redraws >= 2);
+      await waitUntil(() => redraws >= 2);
       json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
       expect(json['wishlistHit'], isTrue);
       expect((json['skins'] as List)[1]['starred'], isTrue);
 
       await container.read(authProvider.notifier).signOut();
-      await _waitUntil(() => redraws >= 3);
+      await waitUntil(() => redraws >= 3);
       json = jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>;
       expect(json['status'], 'signedOut');
       expect(Directory('${dir.path}/widget_thumbs').listSync(), isEmpty);
@@ -344,11 +337,7 @@ void main() {
       ));
 
       final snapshotFile = File('${dir.path}/widget_shop.json');
-      final limit = DateTime.now().add(const Duration(seconds: 5));
-      while (redraws < 1 && DateTime.now().isBefore(limit)) {
-        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-        await tester.pump(const Duration(milliseconds: 10));
-      }
+      await pumpUntil(tester, () => redraws >= 1);
       expect(redraws, greaterThanOrEqualTo(1));
       expect((jsonDecode(snapshotFile.readAsStringSync()) as Map<String, dynamic>)['status'], 'ok');
       await tester.pumpWidget(const SizedBox());

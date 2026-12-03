@@ -24,6 +24,7 @@ import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../support/fake_http.dart';
+import '../support/pump_until.dart';
 import '../support/temp_dir.dart';
 
 class _Catalog extends CatalogNotifier {
@@ -114,14 +115,6 @@ void main() {
     expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).onChanged, isNull);
   });
 
-  Future<void> waitUntil(WidgetTester tester, bool Function() done) async {
-    final limit = DateTime.now().add(const Duration(seconds: 5));
-    while (!done() && DateTime.now().isBefore(limit)) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump(const Duration(milliseconds: 10));
-    }
-  }
-
   testWidgets('sub-switch enables with master, asks permission on enable, and gates notifications-blocked warning',
       (tester) async {
     var requestCalls = 0;
@@ -150,16 +143,16 @@ void main() {
 
     // Turning master on while notify is on asks for permission; both on + blocked shows warning.
     await tester.tap(switchFor('DAILY BACKGROUND CHECK'));
-    await waitUntil(tester, () => tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).value);
+    await pumpUntil(tester, () => tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).value);
     expect(requestCalls, 1);
     expect(tester.widget<Switch>(switchFor('DAILY BACKGROUND CHECK')).value, isTrue);
     expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).onChanged, isNotNull);
-    await waitUntil(tester, () => find.text('NOTIFICATION SETTINGS').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => find.text('NOTIFICATION SETTINGS').evaluate().isNotEmpty);
     expect(find.text('NOTIFICATION SETTINGS'), findsOneWidget);
 
     // Turning notify off hides the notifications-blocked warning without asking permission.
     await tester.tap(switchFor('Notify me about wishlist skins'));
-    await waitUntil(tester, () => !tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value);
+    await pumpUntil(tester, () => !tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value);
     expect(requestCalls, 1);
     expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value, isFalse);
     expect(find.text('NOTIFICATION SETTINGS'), findsNothing);
@@ -167,7 +160,7 @@ void main() {
     // Turning notify back on while denied shows the SnackBar and leaves notify off.
     allowNotifications = false;
     await tester.tap(switchFor('Notify me about wishlist skins'));
-    await waitUntil(tester, () => find.text('Allow notifications to get shop alerts.').evaluate().isNotEmpty);
+    await pumpUntil(tester, () => find.text('Allow notifications to get shop alerts.').evaluate().isNotEmpty);
     expect(requestCalls, 2);
     expect(tester.widget<Switch>(switchFor('Notify me about wishlist skins')).value, isFalse);
     expect(find.text('Allow notifications to get shop alerts.'), findsOneWidget);
