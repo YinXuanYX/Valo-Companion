@@ -404,12 +404,50 @@ class _RoundPanel extends StatelessWidget {
     return catalog?.agents[detail.players[index].agentId]?.icon;
   }
 
+  List<_FeedEvent> _buildEvents(Round round) {
+    final events = <_FeedEvent>[
+      for (var i = 0; i < round.kills.length; i++) _KillEvent(i, round.kills[i]),
+      if (round.plant case final plant?)
+        _ObjectiveEvent(
+          ms: plant.ms,
+          order: 1,
+          keyValue: 'plant-row',
+          icon: Icons.local_fire_department,
+          color: Palette.red,
+          text: plant.site.isNotEmpty
+              ? 'Spike planted on ${plant.site} at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}'
+              : 'Spike planted at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}',
+        ),
+      if (round.defuse case final defuse?)
+        _ObjectiveEvent(
+          ms: defuse.ms,
+          order: 2,
+          keyValue: 'defuse-row',
+          icon: Icons.content_cut,
+          color: Palette.success,
+          text: 'Defused at ${formatRoundTime(defuse.ms)} by ${_objectiveName(defuse.player)}',
+        ),
+    ];
+    events.sort((a, b) {
+      final byTime = a.ms.compareTo(b.ms);
+      if (byTime != 0) return byTime;
+      final byOrder = a.order.compareTo(b.order);
+      if (byOrder != 0) return byOrder;
+      return switch ((a, b)) {
+        (_KillEvent ka, _KillEvent kb) => ka.index.compareTo(kb.index),
+        _ => 0,
+      };
+    });
+    return events;
+  }
+
   @override
   Widget build(BuildContext context) {
     final round = summary.round;
     final outcomeWord = summary.won ? 'WON' : 'LOST';
     final accent = summary.won ? Palette.success : Palette.red;
     final headerText = 'ROUND ${summary.displayNumber} · $outcomeWord · ${_roundEndLabel(summary.end)}';
+    final events = _buildEvents(round);
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -446,7 +484,7 @@ class _RoundPanel extends StatelessWidget {
             ),
           ),
           const Divider(height: 1),
-          if (round.kills.isEmpty)
+          if (events.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
               child: Text(
@@ -455,46 +493,28 @@ class _RoundPanel extends StatelessWidget {
               ),
             )
           else
-            for (var i = 0; i < round.kills.length; i++)
-              _KillRow(
-                key: ValueKey('kill-row-$i'),
-                time: formatRoundTime(round.kills[i].ms),
-                killerName: _playerName(round.kills[i].killer),
-                killerIcon: _playerIcon(round.kills[i].killer),
-                killerColor: _teamColor(round.kills[i].killer),
-                weapon: killLabel(round.kills[i], detail, catalog),
-                victimName: _playerName(round.kills[i].victim),
-                victimIcon: _playerIcon(round.kills[i].victim),
-                victimColor: _teamColor(round.kills[i].victim),
-                killedByMe: myIndex != null && round.kills[i].killer == myIndex && round.kills[i].victim != myIndex,
-                diedAsMe: myIndex != null && round.kills[i].victim == myIndex,
-              ),
-          if (round.plant != null || round.defuse != null) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (round.plant case final plant?)
-                    _ObjectiveLine(
-                      icon: Icons.local_fire_department,
-                      color: Palette.red,
-                      text: plant.site.isNotEmpty
-                          ? 'Spike planted on ${plant.site} at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}'
-                          : 'Spike planted at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}',
-                    ),
-                  if (round.plant != null && round.defuse != null) const SizedBox(height: 4),
-                  if (round.defuse case final defuse?)
-                    _ObjectiveLine(
-                      icon: Icons.content_cut,
-                      color: Palette.success,
-                      text: 'Defused at ${formatRoundTime(defuse.ms)} by ${_objectiveName(defuse.player)}',
-                    ),
-                ],
-              ),
-            ),
-          ],
+            for (final event in events)
+              switch (event) {
+                _KillEvent(:final index, :final kill) => _KillRow(
+                    key: ValueKey('kill-row-$index'),
+                    time: formatRoundTime(kill.ms),
+                    killerName: _playerName(kill.killer),
+                    killerIcon: _playerIcon(kill.killer),
+                    killerColor: _teamColor(kill.killer),
+                    weapon: killLabel(kill, detail, catalog),
+                    victimName: _playerName(kill.victim),
+                    victimIcon: _playerIcon(kill.victim),
+                    victimColor: _teamColor(kill.victim),
+                    killedByMe: myIndex != null && kill.killer == myIndex && kill.victim != myIndex,
+                    diedAsMe: myIndex != null && kill.victim == myIndex,
+                  ),
+                _ObjectiveEvent(:final keyValue, :final icon, :final color, :final text) => _ObjectiveLine(
+                    key: ValueKey(keyValue),
+                    icon: icon,
+                    color: color,
+                    text: text,
+                  ),
+              },
           const Divider(height: 1),
           _EconomySection(
             yourEconomy: summary.yourEconomy,
@@ -504,6 +524,33 @@ class _RoundPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+sealed class _FeedEvent {
+  const _FeedEvent(this.ms, this.order);
+  final int ms;
+  final int order;
+}
+
+final class _KillEvent extends _FeedEvent {
+  _KillEvent(this.index, this.kill) : super(kill.ms, 0);
+  final int index;
+  final Kill kill;
+}
+
+final class _ObjectiveEvent extends _FeedEvent {
+  const _ObjectiveEvent({
+    required int ms,
+    required int order,
+    required this.keyValue,
+    required this.icon,
+    required this.color,
+    required this.text,
+  }) : super(ms, order);
+  final String keyValue;
+  final IconData icon;
+  final Color color;
+  final String text;
 }
 
 class _KillRow extends StatelessWidget {
@@ -664,7 +711,7 @@ class _AgentNameCell extends StatelessWidget {
 }
 
 class _ObjectiveLine extends StatelessWidget {
-  const _ObjectiveLine({required this.icon, required this.color, required this.text});
+  const _ObjectiveLine({super.key, required this.icon, required this.color, required this.text});
 
   final IconData icon;
   final Color color;
@@ -672,23 +719,33 @@ class _ObjectiveLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontFamily: body,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: Palette.bone,
-              fontFeatures: [FontFeature.tabularFigures()],
+    return Container(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border(
+          left: BorderSide(color: color, width: 3),
+          bottom: const BorderSide(color: Palette.line, width: 0.5),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(6, 7, 10, 7),
+      child: Row(
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontFamily: body,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Palette.bone,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
