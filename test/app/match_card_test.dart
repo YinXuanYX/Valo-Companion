@@ -152,7 +152,8 @@ void main() {
     expect(find.text('14 – 14'), findsOneWidget);
   });
 
-  testWidgets('renders a Deathmatch placement line with no score, no ACS, and HS% dash', (tester) async {
+  testWidgets('renders a Deathmatch placement line with no score, no ACS, and no HS% when hits == 0',
+      (tester) async {
     await tester.pumpWidget(wrap(makeLine(
       queueId: 'deathmatch',
       outcome: MatchOutcome.loss,
@@ -177,8 +178,20 @@ void main() {
     expect(find.text('0 – 1'), findsNothing);
     expect(find.text('ACS'), findsNothing);
     expect(find.text('28 / 19 / 4'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
-    expect(find.text('HS%'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(find.text('HS%'), findsNothing);
+  });
+
+  testWidgets('omits HS% on any line with zero shot data', (tester) async {
+    await tester.pumpWidget(wrap(makeLine(
+      headshots: 0,
+      bodyshots: 0,
+      legshots: 0,
+    )));
+
+    expect(find.text('ACS'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(find.text('HS%'), findsNothing);
   });
 
   testWidgets('renders an older line with no MVP tag and no rank icon', (tester) async {

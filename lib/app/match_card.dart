@@ -60,7 +60,6 @@ class MatchCard extends ConsumerWidget {
     final rank = (line.myTier ?? 0) == 0 ? null : catalog?.ranks[line.myTier];
 
     final totalHits = line.headshots + line.bodyshots + line.legshots;
-    final hsText = totalHits == 0 ? '—' : '${((line.headshots / totalHits) * 100).round()}%';
     final acs = line.roundsPlayed == 0 ? 0 : (line.score / line.roundsPlayed).round();
 
     final mvpTag = switch (line.mvp) {
@@ -207,8 +206,13 @@ class MatchCard extends ConsumerWidget {
                                             const SizedBox(width: 12),
                                             _InlineStat(value: '$acs', label: 'ACS'),
                                           ],
-                                          const SizedBox(width: 12),
-                                          _InlineStat(value: hsText, label: 'HS%'),
+                                          if (totalHits > 0) ...[
+                                            const SizedBox(width: 12),
+                                            _InlineStat(
+                                              value: '${((line.headshots / totalHits) * 100).round()}%',
+                                              label: 'HS%',
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ),
