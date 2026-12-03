@@ -83,6 +83,22 @@ final class Placement {
   String toString() => '#$rank of $total';
 }
 
+final class StandingRow {
+  const StandingRow({required this.index, required this.player, required this.rank});
+
+  final int index;
+  final DetailPlayer player;
+  final int rank;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StandingRow && other.index == index && other.player == player && other.rank == rank;
+
+  @override
+  int get hashCode => Object.hash(index, player, rank);
+}
+
 /// Computes per-player scoreboard stats aligned by index with [MatchDetail.players].
 /// Surrendered rounds are skipped for damage, hits, and first kills.
 List<PlayerStats> playerStatsOf(MatchDetail detail) {
@@ -201,23 +217,49 @@ Map<String, int> partyColors(List<DetailPlayer> players, {int paletteSize = 4}) 
   return Map<String, int>.unmodifiable(result);
 }
 
+int? _teamPlacementRank(MatchDetail detail, String teamId) {
+  TeamResult? team;
+  for (final t in detail.teams) {
+    if (t.teamId == teamId) {
+      team = t;
+      break;
+    }
+  }
+  if (team == null) return null;
+  return 1 + detail.teams.where((t) => t.numPoints > team!.numPoints).length;
+}
+
 /// Computes placement for a non-two-team match (e.g. Deathmatch): `1 + count(other.numPoints > my.numPoints)`
 /// out of `teams.length`. Returns null for two-team matches or unknown players.
 Placement? placementOf(MatchDetail detail, String puuid) {
   if (detail.isTwoTeam || detail.teams.isEmpty) return null;
   final idx = detail.indexOf(puuid);
   if (idx == null) return null;
-  final teamId = detail.players[idx].teamId;
-  TeamResult? myTeam;
-  for (final t in detail.teams) {
-    if (t.teamId == teamId) {
-      myTeam = t;
-      break;
-    }
-  }
-  if (myTeam == null) return null;
-  final rank = 1 + detail.teams.where((t) => t.numPoints > myTeam!.numPoints).length;
+  final rank = _teamPlacementRank(detail, detail.players[idx].teamId);
+  if (rank == null) return null;
   return Placement(rank: rank, total: detail.teams.length);
+}
+
+/// Returns all players in a non-two-team match sorted by placement (`placementOf` order),
+/// breaking placement ties by score descending then player index.
+List<StandingRow> standingsOf(MatchDetail detail) {
+  if (detail.players.isEmpty) return const [];
+  final rows = [
+    for (var i = 0; i < detail.players.length; i++)
+      StandingRow(
+        index: i,
+        player: detail.players[i],
+        rank: _teamPlacementRank(detail, detail.players[i].teamId) ?? detail.players.length,
+      ),
+  ];
+  rows.sort((a, b) {
+    final byRank = a.rank.compareTo(b.rank);
+    if (byRank != 0) return byRank;
+    final byScore = b.player.score.compareTo(a.player.score);
+    if (byScore != 0) return byScore;
+    return a.index.compareTo(b.index);
+  });
+  return List<StandingRow>.unmodifiable(rows);
 }
 
 /// Match outcome for [teamId] derived from `teams[].won`.

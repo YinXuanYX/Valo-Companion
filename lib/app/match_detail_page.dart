@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -152,6 +154,7 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
     final placement = player == null ? null : placementOf(detail, player.puuid);
     final agent = player == null ? null : catalog?.agents[player.agentId];
     final mapIcon = catalog?.maps[detail.mapId]?.icon;
+    final standings = standingsOf(detail);
     final t = Theme.of(context).textTheme;
 
     return ListView(
@@ -187,53 +190,70 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
             ],
           ),
         ),
-        if (player != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const ShapeDecoration(
-                color: Palette.panel,
-                shape: CutCornerBorder(cut: 12, side: BorderSide(color: Palette.line)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (player != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: const ShapeDecoration(
+                    color: Palette.panel,
+                    shape: CutCornerBorder(cut: 12, side: BorderSide(color: Palette.line)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _AgentAvatar(icon: agent?.icon),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              account?.riotId ?? agent?.name ?? 'Unknown',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: t.titleMedium,
+                      Row(
+                        children: [
+                          _AgentAvatar(icon: agent?.icon),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  account?.riotId ?? agent?.name ?? 'Unknown',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: t.titleMedium,
+                                ),
+                                if (account != null && agent != null)
+                                  Text(agent.name, style: t.bodySmall),
+                              ],
                             ),
-                            if (account != null && agent != null)
-                              Text(agent.name, style: t.bodySmall),
-                          ],
-                        ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _StatTileGrid(
+                        tiles: [
+                          ('K / D / A', '${player.kills} / ${player.deaths} / ${player.assists}'),
+                          ('K/D', (player.kills / math.max(1, player.deaths)).toStringAsFixed(2)),
+                          ('SCORE', '${player.score}'),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        "Riot doesn't record damage in Deathmatch, so ADR and HS% aren't available.",
+                        style: t.bodySmall,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  _StatTileGrid(
-                    tiles: [
-                      ('K / D / A', '${player.kills} / ${player.deaths} / ${player.assists}'),
-                      ('KILLS', '${player.kills}'),
-                      ('SCORE', '${player.score}'),
-                      ('ADR', '—'),
-                      ('HS%', '—'),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (standings.isNotEmpty)
+                _DeathmatchStandings(
+                  standings: standings,
+                  catalog: catalog,
+                  myIndex: myIndex,
+                  myRiotId: account?.riotId,
+                ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -715,4 +735,250 @@ class _LobbyAvg extends StatelessWidget {
           Text('LOBBY AVG', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Palette.muted, fontSize: 9)),
         ]),
       );
+}
+
+class _DeathmatchStandings extends StatelessWidget {
+  const _DeathmatchStandings({
+    required this.standings,
+    required this.catalog,
+    required this.myIndex,
+    required this.myRiotId,
+  });
+
+  final List<StandingRow> standings;
+  final Catalog? catalog;
+  final int? myIndex;
+  final String? myRiotId;
+
+  static const _wRank = 28.0;
+  static const _wKda = 58.0;
+  static const _wScore = 44.0;
+  static const _gap = 6.0;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget head(String label, double width, {TextAlign align = TextAlign.right}) => SizedBox(
+          width: width,
+          child: Text(
+            label,
+            textAlign: align,
+            maxLines: 1,
+            style: const TextStyle(
+              fontFamily: body,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: Palette.muted,
+            ),
+          ),
+        );
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: const ShapeDecoration(
+        color: Palette.panel,
+        shape: CutCornerBorder(cut: 10, side: BorderSide(color: Palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            color: Palette.panelHigh,
+            child: Row(
+              children: [
+                Container(width: 3, height: 16, color: Palette.red),
+                const SizedBox(width: 8),
+                const Text(
+                  'STANDINGS',
+                  style: TextStyle(
+                    fontFamily: display,
+                    fontSize: 16,
+                    letterSpacing: 1.2,
+                    color: Palette.bone,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
+            decoration: const BoxDecoration(
+              border: Border(
+                top: BorderSide(color: Palette.line),
+                bottom: BorderSide(color: Palette.line),
+              ),
+            ),
+            child: Row(
+              children: [
+                head('#', _wRank, align: TextAlign.left),
+                const SizedBox(width: _gap),
+                const Expanded(
+                  child: Text(
+                    'PLAYER',
+                    style: TextStyle(
+                      fontFamily: body,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: Palette.muted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: _gap),
+                head('K/D/A', _wKda),
+                const SizedBox(width: _gap),
+                head('SCORE', _wScore),
+              ],
+            ),
+          ),
+          for (final row in standings)
+            _StandingPlayerRow(
+              key: ValueKey('standings-row-${row.index}'),
+              row: row,
+              agent: catalog?.agents[row.player.agentId],
+              isMe: row.index == myIndex,
+              myRiotId: myRiotId,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StandingPlayerRow extends StatelessWidget {
+  const _StandingPlayerRow({
+    super.key,
+    required this.row,
+    required this.agent,
+    required this.isMe,
+    required this.myRiotId,
+  });
+
+  final StandingRow row;
+  final Agent? agent;
+  final bool isMe;
+  final String? myRiotId;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = row.player;
+    final agentName = agent?.name ?? 'Unknown';
+    final displayName = isMe ? (myRiotId ?? agentName) : agentName;
+
+    Widget statCell(String text, double width) => SizedBox(
+          width: width,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              text,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: body,
+                fontSize: 11,
+                fontWeight: isMe ? FontWeight.w700 : FontWeight.w500,
+                color: isMe ? Palette.bone : Palette.bone.withValues(alpha: 0.85),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: isMe ? Palette.redWash : Colors.transparent,
+        border: const Border(bottom: BorderSide(color: Palette.line, width: 0.5)),
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: _DeathmatchStandings._wRank,
+            child: Text(
+              '#${row.rank}',
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: display,
+                fontSize: 14,
+                color: row.rank == 1 ? Palette.success : Palette.bone,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          const SizedBox(width: _DeathmatchStandings._gap),
+          Container(
+            width: 26,
+            height: 26,
+            clipBehavior: Clip.antiAlias,
+            decoration: const ShapeDecoration(
+              color: Palette.panelHigh,
+              shape: CutCornerBorder(cut: 4, side: BorderSide(color: Palette.line)),
+            ),
+            child: agent?.icon != null
+                ? SkinImage(agent!.icon, width: 26, height: 26, fit: BoxFit.cover)
+                : const Icon(Icons.person, size: 15, color: Palette.muted),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: body,
+                    fontSize: 12,
+                    fontWeight: isMe ? FontWeight.w700 : FontWeight.w600,
+                    color: Palette.bone,
+                    height: 1.15,
+                  ),
+                ),
+                if (isMe) ...[
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: const ShapeDecoration(color: Palette.red, shape: CutCornerBorder(cut: 3)),
+                        child: const Text(
+                          'YOU',
+                          style: TextStyle(
+                            fontFamily: body,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: Colors.white,
+                            height: 1.1,
+                          ),
+                        ),
+                      ),
+                      if (myRiotId != null && agent != null) ...[
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            agentName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontFamily: body, fontSize: 10, color: Palette.muted),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: _DeathmatchStandings._gap),
+          statCell('${p.kills}/${p.deaths}/${p.assists}', _DeathmatchStandings._wKda),
+          const SizedBox(width: _DeathmatchStandings._gap),
+          statCell('${p.score}', _DeathmatchStandings._wScore),
+        ],
+      ),
+    );
+  }
 }
