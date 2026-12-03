@@ -75,14 +75,15 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   _DmTrendMetric _dmTrendMetric = _DmTrendMetric.kills;
 
   void _onQueryChanged(StatsQuery nextQuery) {
+    // Deathmatch hides the outcome chips, so a selected one would go on filtering the list unseen.
+    if (nextQuery.queue == StatsQueue.deathmatch && ref.read(careerFilterProvider).outcome != OutcomeFilter.all) {
+      ref.read(careerFilterProvider.notifier).setOutcome(OutcomeFilter.all);
+    }
     _pendingPruneQuery = nextQuery;
     final existing = ref.read(statsProvider(nextQuery)).value;
     if (existing != null) {
       _pendingPruneQuery = null;
-      ref.read(careerFilterProvider.notifier).retainAvailable(existing.lines, queue: nextQuery.queue);
-    } else if (nextQuery.queue == StatsQueue.deathmatch &&
-        ref.read(careerFilterProvider).outcome != OutcomeFilter.all) {
-      ref.read(careerFilterProvider.notifier).setOutcome(OutcomeFilter.all);
+      ref.read(careerFilterProvider.notifier).retainAvailable(existing.lines);
     }
   }
 
@@ -113,7 +114,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
       final view = next.value;
       if (view != null && _pendingPruneQuery == query) {
         _pendingPruneQuery = null;
-        ref.read(careerFilterProvider.notifier).retainAvailable(view.lines, queue: query.queue);
+        ref.read(careerFilterProvider.notifier).retainAvailable(view.lines);
       }
     });
 
@@ -123,7 +124,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
       final lines = statsAsync.value!.lines;
       _pendingPruneQuery = null;
       Future.microtask(() {
-        if (mounted) ref.read(careerFilterProvider.notifier).retainAvailable(lines, queue: query.queue);
+        if (mounted) ref.read(careerFilterProvider.notifier).retainAvailable(lines);
       });
     }
 
@@ -459,7 +460,6 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _GridTile(label: 'MATCHES', value: '${dm.matches}'),
               _GridTile(
                 label: 'AVG PLACEMENT',
                 value: dm.avgPlacement == null ? '—' : dm.avgPlacement!.toStringAsFixed(1),

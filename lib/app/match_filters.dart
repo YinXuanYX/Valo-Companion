@@ -27,18 +27,15 @@ class CareerFilterNotifier extends Notifier<MatchFilter> {
     state = state.copyWith(agentId: () => state.agentId == agentId ? null : agentId);
   }
 
-  /// Keeps text while dropping map, agent, and outcome filters hidden for [lines] and [queue].
-  void retainAvailable(List<MatchLine> lines, {StatsQueue? queue}) {
+  /// Keeps text and outcome while dropping any selected map or agent absent from [lines].
+  void retainAvailable(List<MatchLine> lines) {
     final mapId = state.mapId;
     final agentId = state.agentId;
-    final dropOutcome = queue != null &&
-        state.outcome != OutcomeFilter.all &&
-        !visibleOutcomeFilters(queue, lines, selected: state.outcome).contains(state.outcome);
+    if (mapId == null && agentId == null) return;
     final keepMap = mapId != null && lines.any((l) => l.mapId == mapId);
     final keepAgent = agentId != null && lines.any((l) => l.agentId == agentId);
-    if (!dropOutcome && keepMap == (mapId != null) && keepAgent == (agentId != null)) return;
+    if (keepMap == (mapId != null) && keepAgent == (agentId != null)) return;
     state = state.copyWith(
-      outcome: dropOutcome ? OutcomeFilter.all : null,
       mapId: () => keepMap ? mapId : null,
       agentId: () => keepAgent ? agentId : null,
     );
@@ -98,11 +95,6 @@ class _MatchFilterBarState extends ConsumerState<MatchFilterBar> {
     });
 
     final outcomes = visibleOutcomeFilters(widget.queue, widget.lines, selected: filter.outcome);
-    if (filter.outcome != OutcomeFilter.all && !outcomes.contains(filter.outcome)) {
-      Future.microtask(() {
-        if (mounted) notifier.setOutcome(OutcomeFilter.all);
-      });
-    }
     final maps = mapsIn(widget.lines, widget.catalog);
     final agents = agentsIn(widget.lines, widget.catalog);
     final showMapAgentRow = maps.length > 1 || agents.length > 1;
