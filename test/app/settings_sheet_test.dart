@@ -15,6 +15,7 @@ import 'package:valo_companion/main.dart';
 import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../support/fake_http.dart';
+import '../support/pump_until.dart';
 import '../support/temp_dir.dart';
 
 class _Host extends ConsumerWidget {
@@ -80,11 +81,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     final container = ProviderScope.containerOf(tester.element(find.byType(_Host)));
-    final limit = DateTime.now().add(const Duration(seconds: 5));
-    while ((container.read(authProvider) is! SignedOut || redraws < 1) && DateTime.now().isBefore(limit)) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-      await tester.pump(const Duration(milliseconds: 10));
-    }
+    await pumpUntil(tester, () => container.read(authProvider) is SignedOut && redraws >= 1);
 
     expect(container.read(authProvider), isA<SignedOut>());
     expect((await container.read(alertsProvider.future)).enabled, isFalse);

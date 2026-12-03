@@ -25,6 +25,7 @@ import 'package:valo_companion/shop/widget_snapshot.dart';
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../collection/history_test.dart' show shopOf;
 import '../support/fake_http.dart';
+import '../support/pump_until.dart';
 import '../support/temp_dir.dart';
 
 const _graveMattersId = 'afdba6be-446d-81c3-bf8d-20a6a1cc5af0';
@@ -72,20 +73,6 @@ String _graveMattersStorefront(Catalog catalog, {bool includeUnknownSkin = false
       'SingleItemOffersRemainingDurationInSeconds': 55838,
     },
   });
-}
-
-Future<void> _waitForAsync(
-  WidgetTester tester,
-  bool Function() done, {
-  Duration timeout = const Duration(seconds: 5),
-}) async {
-  final limit = DateTime.now().add(timeout);
-  while (!done() && DateTime.now().isBefore(limit)) {
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
-    await tester.pump(const Duration(milliseconds: 10));
-  }
-  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-  await tester.pump(const Duration(milliseconds: 10));
 }
 
 class _Catalog extends CatalogNotifier {
@@ -223,7 +210,7 @@ void main() {
       child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: ShopTab())),
     ));
     await tester.pump();
-    await _waitForAsync(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
+    await pumpUntil(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('GRAVE MATTERS'), findsOneWidget);
@@ -257,7 +244,7 @@ void main() {
       child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: ShopTab())),
     ));
     await tester.pump();
-    await _waitForAsync(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
+    await pumpUntil(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('NEW BUNDLE'), findsOneWidget);
@@ -268,7 +255,7 @@ void main() {
     await tester.fling(find.byType(ListView).first, const Offset(0, 300), 1000);
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await _waitForAsync(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
+    await pumpUntil(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('GRAVE MATTERS'), findsOneWidget);
@@ -303,7 +290,7 @@ void main() {
       child: const ValoApp(),
     ));
     await tester.pump();
-    await _waitForAsync(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
+    await pumpUntil(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('NEW BUNDLE'), findsOneWidget);
@@ -314,7 +301,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
-    await _waitForAsync(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
+    await pumpUntil(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('GRAVE MATTERS'), findsOneWidget);
