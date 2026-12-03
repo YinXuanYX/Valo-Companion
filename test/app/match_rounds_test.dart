@@ -268,7 +268,7 @@ void main() {
       acts: catalog.acts,
       levelBorders: catalog.levelBorders,
       agents: const {
-        'a1': Agent(id: 'a1', name: 'Jett', icon: null),
+        'a1': Agent(id: 'a1', name: 'Jett', icon: null, abilities: {'Ultimate': 'Blade Storm'}),
         'a2': Agent(id: 'a2', name: 'Omen', icon: null),
       },
       maps: catalog.maps,
@@ -289,7 +289,7 @@ void main() {
         TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
         TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
       ],
-      items: const [rifleUuid],
+      items: const [rifleUuid, 'Ultimate'],
       rounds: const [
         Round(
           number: 0,
@@ -298,6 +298,7 @@ void main() {
           end: RoundEnd.elimination,
           kills: [
             Kill(ms: 10000, killer: 0, victim: 1, item: 0, kind: KillKind.weapon),
+            Kill(ms: 15000, killer: 0, victim: 1, item: 1, kind: KillKind.ability),
             Kill(ms: 20000, killer: 0, victim: 1, kind: KillKind.ability),
             Kill(ms: 30000, killer: 0, victim: 1, kind: KillKind.bomb),
             Kill(ms: 40000, killer: 0, victim: 1, kind: KillKind.melee),
@@ -326,12 +327,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Vandal'), findsOneWidget);
+    expect(find.text('Blade Storm'), findsOneWidget);
     expect(find.text('Ability'), findsOneWidget);
     expect(find.text('Spike'), findsOneWidget);
     expect(find.text('Melee'), findsOneWidget);
     expect(find.text('Fall'), findsOneWidget);
-    expect(find.text('You'), findsNWidgets(5));
-    expect(find.text('Omen'), findsNWidgets(5));
+    expect(find.text('You'), findsNWidgets(6));
+    expect(find.text('Omen'), findsNWidgets(6));
 
     await tester.tap(find.byKey(const ValueKey('round-tile-1')));
     await tester.pump();

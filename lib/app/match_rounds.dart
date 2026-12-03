@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
 import '../stats/match_detail.dart';
+import '../stats/performance_stats.dart';
 import '../stats/round_stats.dart';
 import 'images.dart';
 import 'theme.dart';
@@ -321,24 +322,6 @@ class _RoundPanel extends StatelessWidget {
     return catalog?.agents[detail.players[index].agentId]?.icon;
   }
 
-  String _weaponLabel(Kill kill) => switch (kill.kind) {
-        KillKind.weapon => () {
-            final item = kill.item != null && kill.item! >= 0 && kill.item! < detail.items.length
-                ? detail.items[kill.item!]
-                : null;
-            if (item != null) {
-              final name = catalog?.weapons[WeaponId(item)]?.name;
-              if (name != null && name.isNotEmpty) return name;
-            }
-            return 'Weapon';
-          }(),
-        KillKind.ability => 'Ability',
-        KillKind.bomb => 'Spike',
-        KillKind.melee => 'Melee',
-        KillKind.fall => 'Fall',
-        KillKind.other => 'Other',
-      };
-
   @override
   Widget build(BuildContext context) {
     final round = summary.round;
@@ -397,7 +380,7 @@ class _RoundPanel extends StatelessWidget {
                 killerName: _playerName(round.kills[i].killer),
                 killerIcon: _playerIcon(round.kills[i].killer),
                 killerColor: _teamColor(round.kills[i].killer),
-                weapon: _weaponLabel(round.kills[i]),
+                weapon: killLabel(round.kills[i], detail, catalog),
                 victimName: _playerName(round.kills[i].victim),
                 victimIcon: _playerIcon(round.kills[i].victim),
                 victimColor: _teamColor(round.kills[i].victim),

@@ -205,6 +205,11 @@ Catalog parseCatalog({
           id: a['uuid'] as String,
           name: a['displayName'] as String,
           icon: a['displayIcon'] as String?,
+          abilities: Map<String, String>.unmodifiable({
+            for (final ab in (a['abilities'] as List?)?.whereType<Map<String, dynamic>>() ?? const [])
+              if (ab case {'slot': final String slot, 'displayName': final String name})
+                if (slot.isNotEmpty && name.isNotEmpty) slot: name,
+          }),
         ),
     },
     maps: {

@@ -304,15 +304,85 @@ SideSplit sideSplitOf(MatchDetail detail, int myIndex) {
   return SideSplit(attack: atk.build(), defence: def.build());
 }
 
-/// Groups [myIndex]'s kills on enemy players by weapon item (`KillKind.weapon`), `Abilities` (`KillKind.ability`),
+/// Ability weapons Riot records as `damageType: Weapon` with an item UUID absent from `/v1/weapons`.
+///
+/// Identified from 24 real matches: Headhunter kills happen in pistol rounds and in matches with 0 ultimate
+/// casts, while Tour De Force and Overdrive kills happen only in matches with ultimate casts and in no more
+/// rounds than the number of casts.
+const abilityWeaponSlots = <String, String>{
+  '856d9a7e-4b06-dc37-15dc-9d809c37cb90': 'Ability1', // Chamber, Headhunter
+  '39099fb5-4293-def4-1e09-2e9080ce7456': 'Ultimate', // Chamber, Tour De Force
+  '95336ae4-45d4-1032-cfaf-6bad01910607': 'Ultimate', // Neon, Overdrive
+};
+
+String? _killItem(Kill kill, List<String> items) =>
+    kill.item != null && kill.item! >= 0 && kill.item! < items.length ? items[kill.item!] : null;
+
+Weapon? _catalogWeapon(String? item, Catalog? catalog) {
+  if (item == null || item.isEmpty || catalog == null) return null;
+  return catalog.weapons[WeaponId(item)] ?? catalog.weapons[WeaponId(item.toLowerCase())];
+}
+
+/// Maps a [Kill] to its valorant-api ability slot (`Ability1`, `Ability2`, `Grenade`, `Ultimate`, `Passive`),
+/// or null when the kill is not a recognized ability kill.
+String? abilitySlotOf(Kill kill, List<String> items) {
+  final item = _killItem(kill, items);
+  if (item == null || item.isEmpty) return null;
+  return switch (kill.kind) {
+    KillKind.ability => item == 'GrenadeAbility' ? 'Grenade' : item,
+    KillKind.weapon => abilityWeaponSlots[item.toLowerCase()],
+    KillKind.bomb || KillKind.melee || KillKind.fall || KillKind.other => null,
+  };
+}
+
+String? _abilityName(Kill kill, MatchDetail detail, Catalog? catalog) {
+  final slot = abilitySlotOf(kill, detail.items);
+  if (slot == null) return null;
+  final agentId = kill.killer >= 0 && kill.killer < detail.players.length
+      ? detail.players[kill.killer].agentId
+      : null;
+  final name = agentId == null ? null : catalog?.agents[agentId]?.abilities[slot];
+  return name != null && name.isNotEmpty ? name : null;
+}
+
+/// Returns the user-facing label for a [kill]: catalog weapon name, killer agent's ability name, or fallback.
+String killLabel(Kill kill, MatchDetail detail, Catalog? catalog) {
+  final item = _killItem(kill, detail.items);
+  if (kill.kind == KillKind.weapon) {
+    final weapon = _catalogWeapon(item, catalog);
+    if (weapon != null && weapon.name.isNotEmpty) return weapon.name;
+  }
+
+  if (abilitySlotOf(kill, detail.items) != null) {
+    return _abilityName(kill, detail, catalog) ?? 'Ability';
+  }
+
+  return switch (kill.kind) {
+    KillKind.weapon => 'Weapon',
+    KillKind.ability => 'Ability',
+    KillKind.bomb => 'Spike',
+    KillKind.melee => 'Melee',
+    KillKind.fall => 'Fall',
+    KillKind.other => 'Other',
+  };
+}
+
+/// Groups [myIndex]'s kills on enemy players by weapon item, named ability (falling back to `Abilities`),
 /// and `Other` (bomb/melee/fall/other), sorted by kills descending. Surrendered rounds are skipped.
 List<WeaponKills> weaponKillsOf(MatchDetail detail, int myIndex, Catalog? catalog) {
   if (myIndex < 0 || myIndex >= detail.players.length) return const [];
   final myTeamId = detail.players[myIndex].teamId;
+  final myAgent = catalog?.agents[detail.players[myIndex].agentId];
 
   final weaponCounts = <String, int>{};
-  var abilityKills = 0;
+  final matchedWeapons = <String, Weapon>{};
+  final abilityCounts = <String, int>{};
   var otherKills = 0;
+
+  void countAbility(Kill kill) {
+    final name = _abilityName(kill, detail, catalog) ?? 'Abilities';
+    abilityCounts[name] = (abilityCounts[name] ?? 0) + 1;
+  }
 
   for (final round in detail.rounds) {
     if (round.end == RoundEnd.surrendered) continue;
@@ -321,11 +391,20 @@ List<WeaponKills> weaponKillsOf(MatchDetail detail, int myIndex, Catalog? catalo
       if (detail.players[k.victim].teamId == myTeamId) continue;
       switch (k.kind) {
         case KillKind.weapon:
-          final itemId =
-              k.item != null && k.item! >= 0 && k.item! < detail.items.length ? detail.items[k.item!].toLowerCase() : '';
-          weaponCounts[itemId] = (weaponCounts[itemId] ?? 0) + 1;
+          final rawItem = _killItem(k, detail.items);
+          final weapon = _catalogWeapon(rawItem, catalog);
+          if (weapon != null) {
+            final key = rawItem!.toLowerCase();
+            matchedWeapons[key] = weapon;
+            weaponCounts[key] = (weaponCounts[key] ?? 0) + 1;
+          } else if (abilitySlotOf(k, detail.items) != null) {
+            countAbility(k);
+          } else {
+            final key = rawItem?.toLowerCase() ?? '';
+            weaponCounts[key] = (weaponCounts[key] ?? 0) + 1;
+          }
         case KillKind.ability:
-          abilityKills++;
+          countAbility(k);
         case KillKind.bomb || KillKind.melee || KillKind.fall || KillKind.other:
           otherKills++;
       }
@@ -336,7 +415,7 @@ List<WeaponKills> weaponKillsOf(MatchDetail detail, int myIndex, Catalog? catalo
     for (final entry in weaponCounts.entries)
       () {
         final id = entry.key.isEmpty ? null : WeaponId(entry.key);
-        final weapon = id == null ? null : catalog?.weapons[id];
+        final weapon = matchedWeapons[entry.key];
         return WeaponKills(
           kind: WeaponGroupKind.weapon,
           name: weapon?.name ?? 'Unknown weapon',
@@ -345,11 +424,12 @@ List<WeaponKills> weaponKillsOf(MatchDetail detail, int myIndex, Catalog? catalo
           icon: weapon?.icon,
         );
       }(),
-    if (abilityKills > 0)
+    for (final entry in abilityCounts.entries)
       WeaponKills(
         kind: WeaponGroupKind.abilities,
-        name: 'Abilities',
-        kills: abilityKills,
+        name: entry.key,
+        kills: entry.value,
+        icon: myAgent?.icon,
       ),
     if (otherKills > 0)
       WeaponKills(
