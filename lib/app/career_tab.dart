@@ -34,6 +34,8 @@ final careerViewProvider = NotifierProvider<CareerViewNotifier, CareerView>(Care
 
 enum _TrendMetric { all, acs, hsPct }
 
+enum _DmTrendMetric { kills, kd }
+
 /// Match history list and career stats behind shared Queue and Range filters.
 class CareerTab extends ConsumerStatefulWidget {
   const CareerTab({super.key});
@@ -70,6 +72,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   StatsRange? _selectedRange;
   StatsQuery? _pendingPruneQuery;
   _TrendMetric _trendMetric = _TrendMetric.all;
+  _DmTrendMetric _dmTrendMetric = _DmTrendMetric.kills;
 
   void _onQueryChanged(StatsQuery nextQuery) {
     _pendingPruneQuery = nextQuery;
@@ -392,7 +395,9 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   }
 
   Widget _buildStatsBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
-    final summary = StatsSummary.of(view.lines);
+    final isDeathmatch = query.queue == StatsQueue.deathmatch;
+    final summary = isDeathmatch ? null : StatsSummary.of(view.lines);
+    final dmSummary = isDeathmatch ? DeathmatchSummary.of(view.lines) : null;
     final t = Theme.of(context).textTheme;
 
     return RefreshIndicator(
@@ -409,15 +414,70 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                 style: t.bodySmall?.copyWith(color: Palette.muted)),
             const SizedBox(height: 12),
           ],
-          _buildRadarSection(context, summary, view.lines.length),
+          if (dmSummary != null) ...[
+            _buildDeathmatchSummary(context, dmSummary),
+            const SizedBox(height: 16),
+            _buildDeathmatchTrendSection(context, view.lines),
+          ] else if (summary != null) ...[
+            _buildRadarSection(context, summary, view.lines.length),
+            const SizedBox(height: 16),
+            _buildStatGrid(context, summary),
+            const SizedBox(height: 16),
+            _buildTrendSection(context, view.lines),
+          ],
           const SizedBox(height: 16),
-          _buildStatGrid(context, summary),
+          _buildAgentBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
           const SizedBox(height: 16),
-          _buildTrendSection(context, view.lines),
-          const SizedBox(height: 16),
-          _buildAgentBreakdown(context, view.lines, catalog),
-          const SizedBox(height: 16),
-          _buildMapBreakdown(context, view.lines, catalog),
+          _buildMapBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeathmatchSummary(BuildContext context, DeathmatchSummary dm) {
+    final t = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const ShapeDecoration(
+        color: Palette.panel,
+        shape: CutCornerBorder(cut: 14, side: BorderSide(color: Palette.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('PLACEMENT SUMMARY', overflow: TextOverflow.ellipsis, style: t.labelSmall),
+              ),
+              const SizedBox(width: 8),
+              Text('${dm.matches} MATCHES', style: t.labelSmall?.copyWith(color: Palette.muted)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _GridTile(label: 'MATCHES', value: '${dm.matches}'),
+              _GridTile(
+                label: 'AVG PLACEMENT',
+                value: dm.avgPlacement == null ? '—' : dm.avgPlacement!.toStringAsFixed(1),
+              ),
+              _GridTile(
+                label: 'BEST PLACEMENT',
+                value: dm.bestPlacement == null ? '—' : '#${dm.bestPlacement}',
+              ),
+              _GridTile(label: 'TOP-3 FINISHES', value: '${dm.top3}'),
+              _GridTile(label: 'K/D', value: dm.kd.toStringAsFixed(2)),
+              _GridTile(label: 'KILLS / MATCH', value: dm.killsPerMatch.toStringAsFixed(1)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            "Riot doesn't record damage in Deathmatch, so ADR and HS% aren't available.",
+            style: t.bodySmall?.copyWith(color: Palette.muted),
+          ),
         ],
       ),
     );
@@ -525,9 +585,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   }
 
   Widget _buildTrendSection(BuildContext context, List<MatchLine> lines) {
-    final t = Theme.of(context).textTheme;
     final chronological = lines.reversed.toList();
-
     final acsSpots = <FlSpot>[];
     final hsSpots = <FlSpot>[];
     for (var i = 0; i < chronological.length; i++) {
@@ -538,32 +596,95 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
 
     final showAcs = _trendMetric == _TrendMetric.all || _trendMetric == _TrendMetric.acs;
     final showHs = _trendMetric == _TrendMetric.all || _trendMetric == _TrendMetric.hsPct;
-
-    final lineBars = <LineChartBarData>[
-      if (showAcs)
-        LineChartBarData(
-          spots: acsSpots,
-          isCurved: true,
-          color: Palette.teal,
-          barWidth: 2.5,
-          dotData: FlDotData(show: acsSpots.length <= 25),
-        ),
-      if (showHs)
-        LineChartBarData(
-          spots: hsSpots,
-          isCurved: true,
-          color: Palette.red,
-          barWidth: 2.5,
-          dotData: FlDotData(show: hsSpots.length <= 25),
-        ),
-    ];
-
     final maxVal = chronological.isEmpty
         ? 100.0
         : (_trendMetric == _TrendMetric.hsPct
             ? 100.0
             : acsSpots.fold<double>(100.0, (m, s) => s.y > m ? s.y : m) * 1.15);
 
+    return _buildTrendCard(
+      context,
+      count: chronological.length,
+      toggle: _SegmentedToggle<_TrendMetric>(
+        options: const [
+          (_TrendMetric.all, 'ALL'),
+          (_TrendMetric.acs, 'ACS'),
+          (_TrendMetric.hsPct, 'HS%'),
+        ],
+        selected: _trendMetric,
+        onSelected: (m) => setState(() => _trendMetric = m),
+      ),
+      legend: [
+        if (showAcs) (Palette.teal, 'ACS'),
+        if (showHs) (Palette.red, 'HS%'),
+      ],
+      lineBars: [
+        if (showAcs) _trendBar(acsSpots, Palette.teal),
+        if (showHs) _trendBar(hsSpots, Palette.red),
+      ],
+      maxY: maxVal,
+      leftLabel: (val) => '${val.toInt()}',
+      tooltipLabel: (spot) => spot.bar.color == Palette.teal
+          ? 'ACS ${spot.y.toStringAsFixed(2)}'
+          : 'HS ${spot.y.toStringAsFixed(2)}%',
+    );
+  }
+
+  Widget _buildDeathmatchTrendSection(BuildContext context, List<MatchLine> lines) {
+    final chronological = lines.reversed.toList();
+    final spots = <FlSpot>[];
+    for (var i = 0; i < chronological.length; i++) {
+      final m = chronological[i];
+      final y = _dmTrendMetric == _DmTrendMetric.kills ? m.kills.toDouble() : StatsSummary.of([m]).kd;
+      spots.add(FlSpot(i.toDouble(), y));
+    }
+
+    final isKills = _dmTrendMetric == _DmTrendMetric.kills;
+    final color = isKills ? Palette.teal : Palette.red;
+    final baseline = isKills ? 30.0 : 1.5;
+    final maxVal = chronological.isEmpty
+        ? baseline
+        : spots.fold<double>(baseline, (m, s) => s.y > m ? s.y : m) * 1.15;
+
+    return _buildTrendCard(
+      context,
+      count: chronological.length,
+      toggle: _SegmentedToggle<_DmTrendMetric>(
+        options: const [
+          (_DmTrendMetric.kills, 'KILLS'),
+          (_DmTrendMetric.kd, 'K/D'),
+        ],
+        selected: _dmTrendMetric,
+        onSelected: (m) => setState(() => _dmTrendMetric = m),
+      ),
+      legend: [(color, isKills ? 'KILLS' : 'K/D')],
+      lineBars: [_trendBar(spots, color)],
+      maxY: maxVal,
+      leftLabel: (val) => isKills ? '${val.toInt()}' : val.toStringAsFixed(1),
+      tooltipLabel: (spot) =>
+          isKills ? 'KILLS ${spot.y.toInt()}' : 'K/D ${spot.y.toStringAsFixed(2)}',
+    );
+  }
+
+  LineChartBarData _trendBar(List<FlSpot> spots, Color color) => LineChartBarData(
+        spots: spots,
+        isCurved: true,
+        color: color,
+        barWidth: 2.5,
+        dotData: FlDotData(show: spots.length <= 25),
+      );
+
+  Widget _buildTrendCard(
+    BuildContext context, {
+    required int count,
+    required Widget toggle,
+    required List<(Color, String)> legend,
+    required List<LineChartBarData> lineBars,
+    required double maxY,
+    required String Function(double) leftLabel,
+    required String Function(LineBarSpot) tooltipLabel,
+  }) {
+    final t = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: const ShapeDecoration(
@@ -577,25 +698,21 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
             children: [
               Text('MATCH TRENDS', style: t.labelSmall),
               const Spacer(),
-              _MetricToggle(
-                selected: _trendMetric,
-                onSelected: (m) => setState(() => _trendMetric = m),
-              ),
+              toggle,
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              if (showAcs) ...[
-                Container(width: 8, height: 8, decoration: const BoxDecoration(color: Palette.teal, shape: BoxShape.circle)),
+              for (var i = 0; i < legend.length; i++) ...[
+                if (i > 0) const SizedBox(width: 14),
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: legend[i].$1, shape: BoxShape.circle),
+                ),
                 const SizedBox(width: 6),
-                Text('ACS', style: t.labelSmall?.copyWith(fontSize: 10, color: Palette.teal)),
-                const SizedBox(width: 14),
-              ],
-              if (showHs) ...[
-                Container(width: 8, height: 8, decoration: const BoxDecoration(color: Palette.red, shape: BoxShape.circle)),
-                const SizedBox(width: 6),
-                Text('HS%', style: t.labelSmall?.copyWith(fontSize: 10, color: Palette.red)),
+                Text(legend[i].$2, style: t.labelSmall?.copyWith(fontSize: 10, color: legend[i].$1)),
               ],
             ],
           ),
@@ -605,18 +722,16 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
             child: LineChart(
               LineChartData(
                 minX: 0,
-                maxX: (chronological.length - 1).clamp(0, double.infinity).toDouble(),
+                maxX: (count - 1).clamp(0, double.infinity).toDouble(),
                 minY: 0,
-                maxY: maxVal,
+                maxY: maxY,
                 lineTouchData: LineTouchData(
                   touchTooltipData: LineTouchTooltipData(
                     getTooltipColor: (_) => Palette.panelHigh,
                     getTooltipItems: (spots) => [
                       for (final spot in spots)
                         LineTooltipItem(
-                          spot.bar.color == Palette.teal
-                              ? 'ACS ${spot.y.toStringAsFixed(2)}'
-                              : 'HS ${spot.y.toStringAsFixed(2)}%',
+                          tooltipLabel(spot),
                           TextStyle(fontFamily: body, fontWeight: FontWeight.w700, color: spot.bar.color),
                         ),
                     ],
@@ -635,7 +750,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                       showTitles: true,
                       reservedSize: 34,
                       getTitlesWidget: (val, meta) => Text(
-                        '${val.toInt()}',
+                        leftLabel(val),
                         style: const TextStyle(fontFamily: body, color: Palette.muted, fontSize: 10),
                       ),
                     ),
@@ -661,7 +776,12 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     );
   }
 
-  Widget _buildAgentBreakdown(BuildContext context, List<MatchLine> lines, Catalog? catalog) {
+  Widget _buildAgentBreakdown(
+    BuildContext context,
+    List<MatchLine> lines,
+    Catalog? catalog, {
+    bool deathmatch = false,
+  }) {
     final t = Theme.of(context).textTheme;
     final groupedAgents = groupBy(lines, (l) => l.agentId);
     final sorted = groupedAgents.entries.toList()
@@ -679,25 +799,36 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
           Text('AGENT BREAKDOWN', style: t.labelSmall),
           const SizedBox(height: 12),
           Table(
-            columnWidths: const {
-              0: FlexColumnWidth(4),
-              1: FlexColumnWidth(2),
-              2: FlexColumnWidth(2),
-              3: FlexColumnWidth(2),
-              4: FlexColumnWidth(2),
-              5: FlexColumnWidth(2),
-            },
+            columnWidths: deathmatch
+                ? const {
+                    0: FlexColumnWidth(5),
+                    1: FlexColumnWidth(2),
+                    2: FlexColumnWidth(2),
+                    3: FlexColumnWidth(2),
+                  }
+                : const {
+                    0: FlexColumnWidth(4),
+                    1: FlexColumnWidth(2),
+                    2: FlexColumnWidth(2),
+                    3: FlexColumnWidth(2),
+                    4: FlexColumnWidth(2),
+                    5: FlexColumnWidth(2),
+                  },
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             children: [
-              const TableRow(
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
+              TableRow(
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
                 children: [
-                  _TableHeader('AGENT'),
-                  _TableHeader('MATCHES'),
-                  _TableHeader('WIN%'),
-                  _TableHeader('K/D'),
-                  _TableHeader('ACS'),
-                  _TableHeader('HS%'),
+                  const _TableHeader('AGENT'),
+                  const _TableHeader('MATCHES'),
+                  if (!deathmatch) const _TableHeader('WIN%'),
+                  const _TableHeader('K/D'),
+                  if (deathmatch) ...const [
+                    _TableHeader('KILLS'),
+                  ] else ...const [
+                    _TableHeader('ACS'),
+                    _TableHeader('HS%'),
+                  ],
                 ],
               ),
               for (final entry in sorted) ...[
@@ -727,10 +858,14 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                         ),
                       ),
                       _TableCell('${s.matches}'),
-                      _TableCell('${s.winPct.round()}%'),
+                      if (!deathmatch) _TableCell('${s.winPct.round()}%'),
                       _TableCell(s.kd.toStringAsFixed(2)),
-                      _TableCell('${s.acs.round()}'),
-                      _TableCell('${s.hsPct.round()}%'),
+                      if (deathmatch) ...[
+                        _TableCell('${s.kills}'),
+                      ] else ...[
+                        _TableCell('${s.acs.round()}'),
+                        _TableCell('${s.hsPct.round()}%'),
+                      ],
                     ],
                   );
                 }(),
@@ -742,7 +877,12 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     );
   }
 
-  Widget _buildMapBreakdown(BuildContext context, List<MatchLine> lines, Catalog? catalog) {
+  Widget _buildMapBreakdown(
+    BuildContext context,
+    List<MatchLine> lines,
+    Catalog? catalog, {
+    bool deathmatch = false,
+  }) {
     final t = Theme.of(context).textTheme;
     final groupedMaps = groupBy(lines, (l) => l.mapId);
     final sorted = groupedMaps.entries.toList()
@@ -768,13 +908,18 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
             },
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             children: [
-              const TableRow(
-                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
+              TableRow(
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
                 children: [
-                  _TableHeader('MAP'),
-                  _TableHeader('MATCHES'),
-                  _TableHeader('WIN%'),
-                  _TableHeader('K/D'),
+                  const _TableHeader('MAP'),
+                  const _TableHeader('MATCHES'),
+                  if (deathmatch) ...const [
+                    _TableHeader('K/D'),
+                    _TableHeader('KILLS'),
+                  ] else ...const [
+                    _TableHeader('WIN%'),
+                    _TableHeader('K/D'),
+                  ],
                 ],
               ),
               for (final entry in sorted) ...[
@@ -793,8 +938,13 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                         ),
                       ),
                       _TableCell('${s.matches}'),
-                      _TableCell('${s.winPct.round()}%'),
-                      _TableCell(s.kd.toStringAsFixed(2)),
+                      if (deathmatch) ...[
+                        _TableCell(s.kd.toStringAsFixed(2)),
+                        _TableCell('${s.kills}'),
+                      ] else ...[
+                        _TableCell('${s.winPct.round()}%'),
+                        _TableCell(s.kd.toStringAsFixed(2)),
+                      ],
                     ],
                   );
                 }(),
@@ -949,14 +1099,20 @@ class _TableCell extends StatelessWidget {
   }
 }
 
-class _MetricToggle extends StatelessWidget {
-  const _MetricToggle({required this.selected, required this.onSelected});
-  final _TrendMetric selected;
-  final ValueChanged<_TrendMetric> onSelected;
+class _SegmentedToggle<T> extends StatelessWidget {
+  const _SegmentedToggle({
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<(T, String)> options;
+  final T selected;
+  final ValueChanged<T> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    Widget button(String label, _TrendMetric metric) {
+    Widget button(T metric, String label) {
       final isSel = selected == metric;
       return GestureDetector(
         onTap: () => onSelected(metric),
@@ -982,11 +1138,10 @@ class _MetricToggle extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        button('ALL', _TrendMetric.all),
-        const SizedBox(width: 4),
-        button('ACS', _TrendMetric.acs),
-        const SizedBox(width: 4),
-        button('HS%', _TrendMetric.hsPct),
+        for (var i = 0; i < options.length; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          button(options[i].$1, options[i].$2),
+        ],
       ],
     );
   }

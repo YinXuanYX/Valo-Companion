@@ -739,6 +739,129 @@ void main() {
       expect(find.byType(MatchCard), findsNWidgets(2));
     });
   });
+
+  testWidgets('Deathmatch STATS renders placement summary and omits round/damage metrics', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final account = writeAccount();
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    final dmQuery = StatsQuery(StatsQueue.deathmatch, compQuery.range);
+    MatchLine dmLine(
+      String id, {
+      required int placement,
+      required int kills,
+      required int deaths,
+      required String agentId,
+      required String mapId,
+    }) =>
+        MatchLine.fromJson({
+          ...sampleLine.toJson(),
+          'matchId': id,
+          'queueId': 'deathmatch',
+          'agentId': agentId,
+          'mapId': mapId,
+          'placement': placement,
+          'kills': kills,
+          'deaths': deaths,
+          'assists': 1,
+          'roundsPlayed': 1,
+          'roundsWon': placement == 1 ? 1 : 0,
+          'roundsLost': placement == 1 ? 0 : 1,
+          'outcome': placement == 1 ? 'win' : 'loss',
+          'damage': 0,
+          'headshots': 0,
+          'bodyshots': 0,
+          'legshots': 0,
+          'firstKills': 0,
+          'firstDeaths': 0,
+          'kastRounds': 0,
+          'plants': 0,
+          'defuses': 0,
+        });
+
+    const ascent = '/Game/Maps/Ascent/Ascent';
+    const split = '/Game/Maps/Bonsai/Bonsai';
+    const jett = 'add6443a-41bd-e414-f6ad-e58d267f4e95';
+    const reyna = 'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc';
+
+    final dmView = StatsView(
+      lines: [
+        dmLine('dm1', placement: 2, kills: 28, deaths: 20, agentId: jett, mapId: ascent),
+        dmLine('dm2', placement: 5, kills: 32, deaths: 20, agentId: reyna, mapId: split),
+        dmLine('dm3', placement: 1, kills: 40, deaths: 10, agentId: jett, mapId: ascent),
+      ],
+      loaded: 3,
+      total: 3,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
+          dioProvider.overrideWithValue(FakeHttp({}).dio()),
+          filesDirProvider.overrideWithValue(dir.path),
+          accountFileProvider.overrideWithValue(account),
+          catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+          statsProvider(compQuery).overrideWith(
+            () => _FakeStatsNotifier(compQuery, const StatsView(lines: [], loaded: 0, total: 0)),
+          ),
+          statsProvider(dmQuery).overrideWith(() => _FakeStatsNotifier(dmQuery, dmView)),
+        ],
+        child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('COMPETITIVE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DEATHMATCH').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PLACEMENT SUMMARY'), findsOneWidget);
+    expect(find.text('3 MATCHES'), findsOneWidget);
+    expect(find.text('AVG PLACEMENT'), findsOneWidget);
+    expect(find.text('2.7'), findsOneWidget);
+    expect(find.text('BEST PLACEMENT'), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    expect(find.text('TOP-3 FINISHES'), findsOneWidget);
+    expect(find.text('KILLS / MATCH'), findsOneWidget);
+    expect(find.text('33.3'), findsOneWidget);
+    expect(find.text('2.00'), findsWidgets);
+    expect(
+      find.text("Riot doesn't record damage in Deathmatch, so ADR and HS% aren't available."),
+      findsOneWidget,
+    );
+
+    expect(find.byType(StatsRadar), findsNothing);
+    expect(find.text('PERFORMANCE RADAR'), findsNothing);
+    expect(find.text('WIN RATE'), findsNothing);
+    expect(find.text('WIN %'), findsNothing);
+    expect(find.text('WIN - LOSS'), findsNothing);
+    expect(find.text('WIN%'), findsNothing);
+    expect(find.text('ADR'), findsNothing);
+    expect(find.text('HS%'), findsNothing);
+    expect(find.text('ACS'), findsNothing);
+    expect(find.text('KAST%'), findsNothing);
+    expect(find.text('FK / ROUND'), findsNothing);
+    expect(find.text('FD / ROUND'), findsNothing);
+    expect(find.text('PLANTS'), findsNothing);
+    expect(find.text('DEFUSES'), findsNothing);
+
+    expect(find.text('MATCH TRENDS'), findsOneWidget);
+    expect(find.text('KILLS'), findsAtLeastNWidgets(1));
+    expect(find.text('K/D'), findsAtLeastNWidgets(1));
+    await tester.tap(find.widgetWithText(GestureDetector, 'K/D').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('AGENT BREAKDOWN'), findsOneWidget);
+    expect(find.text('MAP BREAKDOWN'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// Career is the open tab, as when the user has selected it.

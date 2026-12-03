@@ -381,4 +381,66 @@ void main() {
       expect(byMap['/Game/Maps/Ascent/Ascent']!.wins, 1);
     });
   });
+
+  group('DeathmatchSummary', () {
+    test('aggregates placements from non-null lines alongside K/D and kills per match', () {
+      final base = parseMatch(fixtureJson, 'p1')!.toJson();
+      MatchLine dmLine(String id, {required int? placement, required int kills, required int deaths}) =>
+          MatchLine.fromJson({
+            ...base,
+            'matchId': id,
+            'queueId': 'deathmatch',
+            'placement': placement,
+            'kills': kills,
+            'deaths': deaths,
+            'assists': 1,
+            'damage': 0,
+            'headshots': 0,
+            'bodyshots': 0,
+            'legshots': 0,
+          });
+
+      final summary = DeathmatchSummary.of([
+        dmLine('dm1', placement: 2, kills: 28, deaths: 20),
+        dmLine('dm2', placement: 5, kills: 32, deaths: 20),
+        dmLine('dm3', placement: 1, kills: 40, deaths: 10),
+        dmLine('dm4', placement: null, kills: 20, deaths: 10),
+      ]);
+
+      expect(summary.matches, 4);
+      expect(summary.placedMatches, 3);
+      expect(summary.avgPlacement, closeTo((2 + 5 + 1) / 3, 1e-6));
+      expect(summary.bestPlacement, 1);
+      expect(summary.top3, 2);
+      expect(summary.kd, closeTo(120 / 60, 1e-6));
+      expect(summary.killsPerMatch, closeTo(120 / 4, 1e-6));
+    });
+
+    test('handles empty input and lines without placements', () {
+      final empty = DeathmatchSummary.of(const []);
+      expect(empty.matches, 0);
+      expect(empty.placedMatches, 0);
+      expect(empty.avgPlacement, isNull);
+      expect(empty.bestPlacement, isNull);
+      expect(empty.top3, 0);
+      expect(empty.kd, 0);
+      expect(empty.killsPerMatch, 0);
+
+      final unplaced = MatchLine.fromJson({
+        ...parseMatch(fixtureJson, 'p1')!.toJson(),
+        'queueId': 'deathmatch',
+        'placement': null,
+        'kills': 18,
+        'deaths': 12,
+      });
+      final summary = DeathmatchSummary.of([unplaced]);
+      expect(summary.matches, 1);
+      expect(summary.placedMatches, 0);
+      expect(summary.avgPlacement, isNull);
+      expect(summary.bestPlacement, isNull);
+      expect(summary.top3, 0);
+      expect(summary.kd, closeTo(1.5, 1e-6));
+      expect(summary.killsPerMatch, 18.0);
+    });
+  });
 }
