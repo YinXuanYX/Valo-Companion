@@ -374,4 +374,64 @@ void main() {
     expect(find.text('ROUND 1 · WON · Elimination'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('round strip legend lists only present round-end icons, highlight dot, and Semantics at 360dp',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final myIndex = regulation.indexOf('puuid-1')!;
+    final summaries = roundSummariesOf(regulation, myIndex: myIndex);
+    final fbSummary = summaries.firstWhere((s) => s.firstBloodByMe && !s.multiKill);
+    final multiSummary = summaries.firstWhere((s) => !s.firstBloodByMe && s.multiKill);
+    final plainSummary = summaries.firstWhere((s) => !s.hasHighlight);
+
+    await tester.pumpWidget(wrapRounds(regulation, myIndex: myIndex));
+    await tester.pumpAndSettle();
+
+    final legend = find.byKey(const Key('round-strip-legend'));
+    expect(legend, findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Elimination')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike detonated')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike defused')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Time ran out')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Surrendered')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Your first kill or 3+ kills')), findsOneWidget);
+
+    // Highlighted round tiles carry their highlight in their Semantics label.
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      final fbSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${fbSummary.index}')));
+      expect(fbSemantics.label, 'Round ${fbSummary.displayNumber}, Your first kill');
+
+      final multiSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${multiSummary.index}')));
+      expect(multiSemantics.label, 'Round ${multiSummary.displayNumber}, 3+ kills');
+
+      final plainSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${plainSummary.index}')));
+      expect(plainSemantics.label, 'Round ${plainSummary.displayNumber}');
+    } finally {
+      semanticsHandle.dispose();
+    }
+
+    // Surrender fixture with null myIndex shows present round ends and omits Spike detonated/Time ran out and highlight.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MatchRounds(detail: surrender, myIndex: null, catalog: catalog),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: legend, matching: find.text('Elimination')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike defused')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Surrendered')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike detonated')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Time ran out')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Your first kill or 3+ kills')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

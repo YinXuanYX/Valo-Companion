@@ -24,6 +24,11 @@ String _roundEndLabel(RoundEnd end) => switch (end) {
       RoundEnd.other => 'Round ended',
     };
 
+String _roundEndLegendLabel(RoundEnd end) => switch (end) {
+      RoundEnd.timer => 'Time ran out',
+      _ => _roundEndLabel(end),
+    };
+
 IconData _roundEndIcon(RoundEnd end) => switch (end) {
       RoundEnd.elimination => Icons.gps_fixed,
       RoundEnd.detonate => Icons.local_fire_department,
@@ -112,6 +117,8 @@ class _MatchRoundsState extends State<MatchRounds> {
             groups: _groups,
             selected: _selected,
           ),
+          const SizedBox(height: 8),
+          _RoundStripLegend(summaries: _summaries),
           const SizedBox(height: 12),
           ValueListenableBuilder<int>(
             valueListenable: _selected,
@@ -197,6 +204,67 @@ class _RoundStrip extends StatelessWidget {
   }
 }
 
+class _RoundStripLegend extends StatelessWidget {
+  const _RoundStripLegend({required this.summaries});
+
+  final List<RoundSummary> summaries;
+
+  static const _textStyle = TextStyle(
+    fontFamily: body,
+    fontSize: 11,
+    fontWeight: FontWeight.w500,
+    color: Palette.muted,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final presentEnds = {for (final s in summaries) s.end};
+    final hasHighlight = summaries.any((s) => s.hasHighlight);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Wrap(
+        key: const Key('round-strip-legend'),
+        spacing: 12,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final end in RoundEnd.values)
+            if (presentEnds.contains(end))
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(_roundEndIcon(end), size: 12, color: Palette.muted),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(_roundEndLegendLabel(end), style: _textStyle),
+                  ),
+                ],
+              ),
+          if (hasHighlight)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: const BoxDecoration(
+                    color: Palette.amber,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                const Flexible(
+                  child: Text('Your first kill or 3+ kills', style: _textStyle),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _RoundTile extends StatelessWidget {
   const _RoundTile({
     required this.summary,
@@ -212,11 +280,21 @@ class _RoundTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final fill = summary.won ? Palette.success : Palette.red;
     final fg = summary.won ? Palette.ink : Colors.white;
+    final highlightLabel = switch ((summary.firstBloodByMe, summary.multiKill)) {
+      (true, true) => 'Your first kill and 3+ kills',
+      (true, false) => 'Your first kill',
+      (false, true) => '3+ kills',
+      (false, false) => null,
+    };
+    final semanticsLabel = highlightLabel == null
+        ? 'Round ${summary.displayNumber}'
+        : 'Round ${summary.displayNumber}, $highlightLabel';
 
     return Semantics(
       button: true,
       selected: selected,
-      label: 'Round ${summary.displayNumber}',
+      excludeSemantics: true,
+      label: semanticsLabel,
       child: GestureDetector(
         key: ValueKey('round-tile-${summary.index}'),
         behavior: HitTestBehavior.opaque,
@@ -305,7 +383,9 @@ class _RoundPanel extends StatelessWidget {
   /// Mirror picks are allowed across teams, so names carry their team: teal for yours, red for the enemy.
   Color _teamColor(int index) {
     final me = myIndex;
-    if (me == null || index == me || index < 0 || index >= detail.players.length) return Palette.bone;
+    if (me == null || me < 0 || me >= detail.players.length || index == me || index < 0 || index >= detail.players.length) {
+      return Palette.bone;
+    }
     return detail.players[index].teamId == detail.players[me].teamId ? Palette.teal : Palette.red;
   }
 
@@ -313,7 +393,9 @@ class _RoundPanel extends StatelessWidget {
   String _objectiveName(int index) {
     final me = myIndex;
     final name = _playerName(index);
-    if (me == null || index == me || index < 0 || index >= detail.players.length) return name;
+    if (me == null || me < 0 || me >= detail.players.length || index == me || index < 0 || index >= detail.players.length) {
+      return name;
+    }
     return detail.players[index].teamId == detail.players[me].teamId ? '$name (ally)' : '$name (enemy)';
   }
 
