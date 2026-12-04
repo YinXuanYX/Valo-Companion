@@ -21,8 +21,6 @@ import 'skin_inspector.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-/// Refreshes the storefront and wallet, then refreshes the catalog (forcing a cache-busted download when
-/// the shop still contains an unresolved bundle, skin, or accessory).
 Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
   await refreshResource(
     context,
@@ -30,10 +28,7 @@ Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
     then: () => ref.read(walletProvider.notifier).refresh(),
   );
   if (!context.mounted) return;
-  final shop = ref.read(shopProvider).value;
-  final catalog = ref.read(catalogProvider).value;
-  final missing = shop != null && catalog != null && unresolvedShopIds(shop, catalog).isNotEmpty;
-  await ref.read(catalogProvider.notifier).refresh(force: missing);
+  await ref.read(catalogProvider.notifier).refresh();
 }
 
 class ShopTab extends ConsumerWidget {
@@ -67,11 +62,6 @@ class _ShopViewState extends ConsumerState<_ShopView> {
   @override
   Widget build(BuildContext context) {
     final shop = widget.shop, catalog = widget.catalog;
-    if (catalog != null && unresolvedShopIds(shop, catalog).isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) ref.read(catalogProvider.notifier).resyncIfNeeded();
-      });
-    }
     // Wait for the remembered flips (a tiny local file) so a revealed card never flips again on launch.
     final reveals = ref.watch(revealsProvider).value;
     if (reveals == null) return const SizedBox.shrink();

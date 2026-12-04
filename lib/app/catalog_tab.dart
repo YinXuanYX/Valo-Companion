@@ -159,7 +159,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
         color: Palette.red,
         backgroundColor: Palette.panelHigh,
         onRefresh: () async {
-          await ref.read(catalogProvider.notifier).refresh(force: true);
+          await ref.read(catalogProvider.notifier).refresh();
           if (owned != null && mounted) await refreshResource(context, owned);
         },
         child: scrollView,

@@ -37,84 +37,35 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  ProviderContainer containerWith(FakeHttp http) {
+  /// Launches on cached patch M1 behind a CDN that already holds the M1 `/v1/version`, then publishes M2 at the origin.
+  Future<ProviderContainer> launchThenPublishPatch() async {
+    await CatalogStore(dir, FakeHttp(valapiRoutes(manifestId: 'M1')).dio(), clock: () => now).sync();
+    final origin = FakeHttp(valapiRoutes(manifestId: 'M1'));
+    final cdn = FakeCdn(origin);
+    await cdn.dio().get<Object>('https://valorant-api.com/v1/version');
+    final store = _TrackedStore(dir, cdn.dio(), clock: () => now);
     final c = ProviderContainer(overrides: [
       clockProvider.overrideWithValue(() => now),
-      catalogStoreProvider.overrideWithValue(CatalogStore(dir, http.dio(), clock: () => now)),
+      catalogStoreProvider.overrideWithValue(store),
     ]);
     addTearDown(c.dispose);
+    expect((await c.read(catalogProvider.future)).manifestId, 'M1');
+    await store.firstSyncDone.future;
+    origin.routes['/v1/version'] = valapiRoutes(manifestId: 'M2')['/v1/version']!;
     return c;
   }
 
-  test('an unknown shop item forces one catalog download within resyncCooldown, then retries after cooldown', () async {
-    final http = FakeHttp(valapiRoutes());
-    final c = containerWith(http);
-    await c.read(catalogProvider.future); // first launch: one full download
-    int downloads() => http.requests.where((p) => p == '/v1/weapons').length;
-    expect(downloads(), 1);
-
-    final notifier = c.read(catalogProvider.notifier);
-    await notifier.resyncIfNeeded();
-    await notifier.resyncIfNeeded();
-    await notifier.resyncIfNeeded();
-    expect(downloads(), 2);
-
-    now = now.add(CatalogNotifier.resyncCooldown - const Duration(seconds: 1));
-    await notifier.resyncIfNeeded();
-    expect(downloads(), 2);
-
-    now = now.add(const Duration(seconds: 1));
-    await notifier.resyncIfNeeded();
-    expect(downloads(), 3);
+  test('an automatic check sees a new patch at once, even while the CDN still serves the old /v1/version', () async {
+    final c = await launchThenPublishPatch();
+    now = now.add(CatalogNotifier.checkCooldown);
+    await c.read(catalogProvider.notifier).checkForUpdates();
+    expect(c.read(catalogProvider).value!.manifestId, 'M2');
   });
 
-  test('a failed auto-resync retries after failureCooldown instead of waiting the full resyncCooldown', () async {
-    final http = FakeHttp(valapiRoutes());
-    final c = containerWith(http);
-    await c.read(catalogProvider.future);
-    int versionChecks() => http.requests.where((p) => p == '/v1/version').length;
-    int downloads() => http.requests.where((p) => p == '/v1/weapons').length;
-    expect((versionChecks(), downloads()), (1, 1));
-
-    final notifier = c.read(catalogProvider.notifier);
-    http.sequences['/v1/version'] = [(500, '{}')];
-    await notifier.resyncIfNeeded();
-    expect((versionChecks(), downloads()), (2, 1));
-
-    now = now.add(CatalogNotifier.failureCooldown - const Duration(seconds: 1));
-    await notifier.resyncIfNeeded();
-    expect((versionChecks(), downloads()), (2, 1));
-
-    now = now.add(const Duration(seconds: 1));
-    await notifier.resyncIfNeeded();
-    expect((versionChecks(), downloads()), (3, 2));
-  });
-
-  test('manual forced refresh bypasses auto-resync cooldown, respects manualCooldown, and clears cooldown on failure', () async {
-    final http = FakeHttp(valapiRoutes());
-    final c = containerWith(http);
-    await c.read(catalogProvider.future);
-    int downloads() => http.requests.where((p) => p == '/v1/weapons').length;
-    expect(downloads(), 1);
-
-    final notifier = c.read(catalogProvider.notifier);
-    await notifier.resyncIfNeeded();
-    expect(downloads(), 2);
-
-    await notifier.refresh(force: true);
-    expect(downloads(), 3);
-
-    now = now.add(CatalogNotifier.manualCooldown - const Duration(seconds: 1));
-    await notifier.refresh(force: true);
-    expect(downloads(), 3);
-
-    now = now.add(const Duration(seconds: 1));
-    http.sequences['/v1/version'] = [(500, '{}')];
-    await notifier.refresh(force: true);
-    expect(downloads(), 3);
-
-    await notifier.refresh(force: true);
-    expect(downloads(), 4);
+  test('a pull sees a new patch at once, even while the CDN still serves the old /v1/version', () async {
+    final c = await launchThenPublishPatch();
+    await c.read(catalogProvider.notifier).refresh();
+    expect(c.read(catalogProvider).value!.manifestId, 'M2');
   });
 
   test('checkForUpdates checks /v1/version after checkCooldown and updates state when a new patch arrives', () async {
