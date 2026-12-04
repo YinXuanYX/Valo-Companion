@@ -102,17 +102,3 @@ List<LoadoutRow> loadoutRows(Loadout loadout, Catalog catalog) {
   });
   return rows;
 }
-
-/// True when any equipped weapon, skin, chroma, buddy, card or title is missing from [catalog].
-bool hasUnresolvedLoadout(Loadout loadout, Catalog catalog) {
-  if (loadout.cardId != null && !catalog.cards.containsKey(loadout.cardId)) return true;
-  if (loadout.titleId != null && !catalog.titles.containsKey(loadout.titleId)) return true;
-  for (final g in loadout.guns) {
-    if (!catalog.weapons.containsKey(g.weapon)) return true;
-    final skin = catalog.skins[g.skin];
-    if (skin == null) return true;
-    if (!skin.chromas.any((c) => c.id == g.chroma)) return true;
-    if (g.buddyLevelId != null && !catalog.buddies.containsKey(g.buddyLevelId)) return true;
-  }
-  return false;
-}

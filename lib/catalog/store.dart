@@ -32,7 +32,7 @@ class CatalogStore {
 
   Uri _uri(String path, Map<String, String> extra) {
     final u = Uri.parse('$_base$path');
-    return extra.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, ...extra});
+    return u.replace(queryParameters: {...u.queryParameters, ...extra});
   }
 
   /// The cached catalog, or null when no complete, readable cache exists.
@@ -46,8 +46,8 @@ class CatalogStore {
     }
   }
 
-  /// Downloads the catalog when the live patch differs from the cache, the cache is older than [maxAge],
-  /// or [force] is set.
+  /// Asks `/v1/version` for the live patch past the CDN cache, then downloads the catalog when that patch
+  /// differs from the cache, the cache is older than [maxAge], or [force] is set.
   /// Returns the new catalog, or null when the cache is already current.
   /// Concurrent calls coalesce so only one download writes to disk at a time.
   /// Throws on any network or parse failure, leaving the cache untouched.
@@ -71,19 +71,19 @@ class CatalogStore {
   }
 
   Future<Catalog?> _runSync({required bool force}) async {
-    final bust = force ? {'cb': '${_clock().millisecondsSinceEpoch}'} : const <String, String>{};
-    final version = (await _dio.getUri<Map<String, dynamic>>(_uri('/v1/version', bust))).data!['data'] as Map<String, dynamic>;
+    final version = (await _dio.getUri<Map<String, dynamic>>(
+      _uri('/v1/version', {'cb': '${_random.nextInt(1 << 32)}'}),
+    )).data!['data'] as Map<String, dynamic>;
     final manifestId = version['manifestId'] as String;
     final clientVersion = version['riotClientVersion'] as String;
     final (cachedManifest, syncedAt) = await _cachedMeta();
     final fresh = syncedAt != null && _clock().difference(syncedAt) < maxAge;
     if (!force && fresh && manifestId == cachedManifest) return null;
 
-    final query = force ? bust : {'v': manifestId};
     // Cold valorant-api.com responses took 8-18 s in P0, so allow a long read.
     final bodies = Map.fromEntries(await Future.wait(catalogEndpoints.entries.map((e) async {
       final r = await _dio.getUri<String>(
-        _uri(e.value, query),
+        _uri(e.value, {'v': manifestId}),
         options: Options(responseType: ResponseType.plain, receiveTimeout: const Duration(seconds: 60)),
       );
       return MapEntry(e.key, r.data!);

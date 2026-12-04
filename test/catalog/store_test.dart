@@ -93,45 +93,13 @@ void main() {
     expect(await storeWith(FakeHttp({})).load(), isNull);
   });
 
-  test('forced sync sends cb on /v1/version and all 13 endpoints; same-patch sync sends no query params', () async {
-    final now = DateTime.utc(2026, 12, 1, 12);
-    await CatalogStore(dir, FakeHttp(valapiRoutes(manifestId: 'M1')).dio(), clock: () => now).sync();
-
-    final samePatch = FakeHttp(valapiRoutes(manifestId: 'M1'));
-    expect(await CatalogStore(dir, samePatch.dio(), clock: () => now).sync(), isNull);
-    expect(samePatch.sent, hasLength(1));
-    expect(samePatch.sent.single.uri.path, '/v1/version');
-    expect(samePatch.sent.single.uri.queryParameters, isEmpty);
-
-    final forced = FakeHttp(valapiRoutes(manifestId: 'M1'));
-    final catalog = await CatalogStore(dir, forced.dio(), clock: () => now).sync(force: true);
-    expect(catalog!.manifestId, 'M1');
-    expect(forced.sent, hasLength(1 + catalogEndpoints.length));
-
-    final versionReq = forced.sent.singleWhere((o) => o.uri.path == '/v1/version');
-    expect(versionReq.uri.queryParameters['cb'], isNotNull);
-    expect(versionReq.uri.queryParameters['cb'], isNotEmpty);
-
-    final dataReqs = forced.sent.where((o) => o.uri.path != '/v1/version').toList();
-    expect(dataReqs, hasLength(catalogEndpoints.length));
-    for (final req in dataReqs) {
-      expect(req.uri.queryParameters['cb'], isNotNull, reason: req.uri.path);
-      expect(req.uri.queryParameters['cb'], isNotEmpty, reason: req.uri.path);
-    }
-    final agentsReq = dataReqs.singleWhere((o) => o.uri.path == '/v1/agents');
-    expect(agentsReq.uri.queryParameters['isPlayableCharacter'], 'true');
-  });
-
-  test('non-forced patch change sends v=<manifestId> on all 13 endpoints while preserving existing query params', () async {
+  test('a patch change fetches all 13 endpoints with v=<manifestId>, keeping their own query params', () async {
     await storeWith(FakeHttp(valapiRoutes(manifestId: 'M1'))).sync();
 
     final http = FakeHttp(valapiRoutes(manifestId: 'M2'));
     final catalog = await storeWith(http).sync();
     expect(catalog!.manifestId, 'M2');
     expect(http.sent, hasLength(1 + catalogEndpoints.length));
-
-    final versionReq = http.sent.singleWhere((o) => o.uri.path == '/v1/version');
-    expect(versionReq.uri.queryParameters, isEmpty);
 
     final dataReqs = http.sent.where((o) => o.uri.path != '/v1/version').toList();
     expect(dataReqs, hasLength(catalogEndpoints.length));

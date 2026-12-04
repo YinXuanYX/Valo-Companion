@@ -36,6 +36,14 @@ class BundleSection extends StatelessWidget {
   final FeaturedBundle bundle;
   final Catalog? catalog;
 
+  static final _patchPattern = RegExp(r'release-(\d+\.\d+)');
+
+  String _missingBundleNote(String clientVersion) {
+    final patch = _patchPattern.firstMatch(clientVersion)?.group(1);
+    final source = patch == null ? 'valorant-api.com' : 'valorant-api.com (patch $patch)';
+    return "$source hasn't added this bundle yet. Its name and art appear here once it does.";
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = this.catalog;
@@ -49,17 +57,30 @@ class BundleSection extends StatelessWidget {
         SizedBox(
           height: 180,
           child: Stack(fit: StackFit.expand, children: [
-            SkinImage(art?.banner, width: double.infinity, height: 180, fit: BoxFit.cover),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.35, 1],
-                  colors: [Colors.transparent, Palette.panel],
+            if (catalog != null && art == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 42, 20, 50),
+                child: Center(
+                  child: Text(
+                    _missingBundleNote(catalog.clientVersion),
+                    textAlign: TextAlign.center,
+                    style: t.bodySmall,
+                  ),
+                ),
+              )
+            else ...[
+              SkinImage(art?.banner, width: double.infinity, height: 180, fit: BoxFit.cover),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.35, 1],
+                    colors: [Colors.transparent, Palette.panel],
+                  ),
                 ),
               ),
-            ),
+            ],
             Positioned(
               left: 14,
               top: 12,

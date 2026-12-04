@@ -7,10 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../catalog/providers.dart';
-import '../loadout/loadout_controller.dart';
-import '../loadout/model.dart';
 import '../riot/wallet.dart';
-import '../shop/model.dart';
 import '../shop/shop_controller.dart';
 import 'career_tab.dart';
 import 'catalog_tab.dart';
@@ -78,13 +75,7 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
     if (shop != null && !ref.read(clockProvider)().isBefore(shop.expiresAt)) {
       ref.invalidate(shopProvider);
     }
-    final catalog = ref.read(catalogProvider).value;
-    final loadout = ref.read(loadoutProvider).value;
-    final missing = catalog != null &&
-        ((shop != null && unresolvedShopIds(shop, catalog).isNotEmpty) ||
-            (loadout != null && hasUnresolvedLoadout(loadout, catalog)));
-    final notifier = ref.read(catalogProvider.notifier);
-    unawaited(missing ? notifier.resyncIfNeeded() : notifier.checkForUpdates());
+    unawaited(ref.read(catalogProvider.notifier).checkForUpdates());
   }
 
   void _select(AppTab t) => ref.read(selectedTabProvider.notifier).select(t);
