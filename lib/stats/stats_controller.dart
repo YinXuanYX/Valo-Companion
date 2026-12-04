@@ -7,8 +7,11 @@ import '../auth/model.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../common/providers.dart';
+import '../riot/client.dart';
+import '../riot/errors.dart';
 import '../riot/providers.dart';
 import 'archive.dart';
+import 'match_detail.dart';
 import 'model.dart';
 
 final class StatsView {
@@ -17,6 +20,7 @@ final class StatsView {
     required this.loaded,
     required this.total,
     this.error,
+    this.filling = false,
   });
 
   /// Newest first.
@@ -24,10 +28,35 @@ final class StatsView {
   final int loaded;
   final int total;
   final Object? error;
+  final bool filling;
 }
 
-/// Match-details requests in flight, so overlapping queries (this act and all matches) send each one once.
-final _matchRequestsProvider = Provider<Map<String, Future<Object?>>>((_) => {});
+/// Match-details requests in flight, so overlapping queries and lazy detail loads send each one once.
+final matchRequestsProvider = Provider<Map<String, Future<Object?>>>((_) => {});
+
+/// Injectable delay for [StatsController.requestGap] spacing.
+final delayProvider = Provider<Future<void> Function(Duration)>((_) => Future<void>.delayed);
+
+Future<Object?> _fetchMatchDetailsRaw(
+  RiotClient client,
+  Map<String, Future<Object?>> inFlight,
+  String matchId,
+) =>
+    inFlight[matchId] ??= client.get('/match-details/v1/matches/$matchId').whenComplete(() {
+      inFlight.remove(matchId);
+    });
+
+Future<({MatchDetail? detail, MatchLine? line})> _parseAndSaveMatch(
+  MatchArchive archive,
+  String puuid,
+  Map<String, dynamic> raw,
+) async {
+  final detail = parseMatchDetail(raw);
+  if (detail != null) await archive.saveDetail(detail);
+  final parsed = parseMatch(raw, puuid);
+  final line = parsed != null && detail != null ? parsed.withDetail(detail, puuid) : parsed;
+  return (detail: detail, line: line);
+}
 
 final statsProvider = AsyncNotifierProvider.family<StatsController, StatsView?, StatsQuery>(StatsController.new);
 
@@ -65,10 +94,11 @@ class StatsController extends AsyncNotifier<StatsView?> {
     final puuid = session.account.puuid.value;
 
     await MatchArchive.migrateLegacy(ref.read(filesDirProvider));
-    final (cachedLines, cachedHistory) = await _archive(puuid).load();
+    final archive = _archive(puuid);
+    final (cachedLines, cachedHistory) = await archive.load();
 
     final client = ref.read(riotClientProvider);
-    final inFlight = ref.read(_matchRequestsProvider);
+    final inFlight = ref.read(matchRequestsProvider);
     final catalog = await ref.watch(catalogProvider.future);
     final act = query.range is ActRange ? catalog.acts[(query.range as ActRange).actId] : null;
 
@@ -177,37 +207,120 @@ class StatsController extends AsyncNotifier<StatsView?> {
       return result;
     }
 
+    final waitGap = ref.read(delayProvider);
     final missingIds = [for (final id in targetIds) if (!cachedLines.containsKey(id)) id];
     var loaded = targetIds.length - missingIds.length;
     final total = targetIds.length;
 
-    if (missingIds.isEmpty) {
-      await _saveCache(puuid, cachedLines, cachedHistory);
-      return StatsView(lines: currentViewLines(), loaded: loaded, total: total, error: historyError);
-    }
-
+    var sentRequest = false;
+    var saved = false;
     Object? fetchError;
     for (var i = 0; i < missingIds.length; i++) {
-      if (i > 0 && requestGap > Duration.zero) await Future<void>.delayed(requestGap);
+      if (sentRequest && requestGap > Duration.zero) {
+        await waitGap(requestGap);
+        if (!ref.mounted) return null;
+      }
+      sentRequest = true;
       final id = missingIds[i];
       try {
-        final raw = await (inFlight[id] ??= client.get('/match-details/v1/matches/$id').whenComplete(() {
-          inFlight.remove(id);
-        }));
+        final raw = await _fetchMatchDetailsRaw(client, inFlight, id);
         if (!ref.mounted) return null;
         if (raw is Map<String, dynamic>) {
-          final line = parseMatch(raw, puuid);
+          final (:detail, :line) = await _parseAndSaveMatch(archive, puuid, raw);
+          if (!ref.mounted) return null;
           if (line != null) cachedLines[id] = line;
         }
         loaded++;
         await _saveCache(puuid, cachedLines, cachedHistory);
+        saved = true;
         if (!ref.mounted) return null;
-        state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total));
+        if (i < missingIds.length - 1) {
+          state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total));
+        }
       } catch (e) {
         fetchError = e;
-        if (ref.mounted) await _saveCache(puuid, cachedLines, cachedHistory);
+        if (ref.mounted) {
+          await _saveCache(puuid, cachedLines, cachedHistory);
+          saved = true;
+        }
         break;
       }
+    }
+
+    if (fetchError == null && historyError == null) {
+      final queueLines = [
+        for (final l in cachedLines.values)
+          if (l.queueId == query.queue.id) l,
+      ]..sort((a, b) => b.start.compareTo(a.start));
+      final fillTargets = [
+        for (final l in queueLines.take(20))
+          if (l.detail == DetailState.none) l,
+      ];
+
+      if (fillTargets.isNotEmpty) {
+        state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total, filling: true));
+      }
+
+      Future<bool> saveAndEmitFilling() async {
+        await _saveCache(puuid, cachedLines, cachedHistory);
+        saved = true;
+        if (!ref.mounted) return false;
+        state = AsyncData(StatsView(lines: currentViewLines(), loaded: loaded, total: total, filling: true));
+        return true;
+      }
+
+      for (final l in fillTargets) {
+        final id = l.matchId;
+        if (await archive.hasDetail(id)) {
+          if (!ref.mounted) return null;
+          final onDisk = await archive.loadDetail(id);
+          if (!ref.mounted) return null;
+          if (onDisk != null) {
+            cachedLines[id] = l.withDetail(onDisk, puuid);
+            if (!await saveAndEmitFilling()) return null;
+            continue;
+          }
+        }
+
+        if (sentRequest && requestGap > Duration.zero) {
+          await waitGap(requestGap);
+          if (!ref.mounted) return null;
+        }
+        sentRequest = true;
+
+        try {
+          final raw = await _fetchMatchDetailsRaw(client, inFlight, id);
+          if (!ref.mounted) return null;
+          if (raw is Map<String, dynamic>) {
+            final (:detail, :line) = await _parseAndSaveMatch(archive, puuid, raw);
+            if (!ref.mounted) return null;
+            if (line != null) {
+              cachedLines[id] = line;
+            } else if (detail != null) {
+              cachedLines[id] = l.withDetail(detail, puuid);
+            }
+          }
+          if (!await saveAndEmitFilling()) return null;
+        } on Object catch (e) {
+          if (e is RiotHttpError && e.status == 404) {
+            if (!ref.mounted) return null;
+            cachedLines[id] = l.withDetailState(DetailState.gone);
+            if (!await saveAndEmitFilling()) return null;
+            continue;
+          }
+          fetchError = e;
+          if (ref.mounted) {
+            await _saveCache(puuid, cachedLines, cachedHistory);
+            saved = true;
+          }
+          break;
+        }
+      }
+    }
+
+    if (!saved) {
+      await _saveCache(puuid, cachedLines, cachedHistory);
+      if (!ref.mounted) return null;
     }
 
     return StatsView(lines: currentViewLines(), loaded: loaded, total: total, error: fetchError ?? historyError);
@@ -230,3 +343,72 @@ class StatsController extends AsyncNotifier<StatsView?> {
   Future<void> _saveCache(String puuid, Map<String, MatchLine> lines, Map<String, QueueHistory> history) =>
       _archive(puuid).save(lines, history);
 }
+
+/// Result of loading a match's pruned detail on demand.
+sealed class MatchDetailResult {
+  const MatchDetailResult();
+}
+
+final class DetailLoaded extends MatchDetailResult {
+  const DetailLoaded(this.detail);
+  final MatchDetail detail;
+
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is DetailLoaded && other.detail == detail;
+
+  @override
+  int get hashCode => detail.hashCode;
+}
+
+final class DetailGone extends MatchDetailResult {
+  const DetailGone(this.line);
+  final MatchLine? line;
+
+  @override
+  bool operator ==(Object other) => identical(this, other) || other is DetailGone && other.line == line;
+
+  @override
+  int get hashCode => line.hashCode;
+}
+
+/// Loads one match's pruned detail from [MatchArchive], or fetches it once from Riot if not yet archived.
+final matchDetailProvider = FutureProvider.autoDispose.family<MatchDetailResult, String>((ref, matchId) async {
+  final session = ref.watch(authProvider);
+  if (session is! SignedIn) throw StateError('Not signed in');
+  final puuid = session.account.puuid.value;
+
+  final filesDir = ref.read(filesDirProvider);
+  final client = ref.read(riotClientProvider);
+  final inFlight = ref.read(matchRequestsProvider);
+
+  final archive = MatchArchive(filesDir, puuid);
+  final cached = await archive.loadDetail(matchId);
+  if (cached != null) return DetailLoaded(cached);
+
+  final (lines, _) = await archive.load();
+  final line = lines[matchId];
+  if (line != null && line.detail == DetailState.gone) {
+    return DetailGone(line);
+  }
+
+  try {
+    final raw = await _fetchMatchDetailsRaw(client, inFlight, matchId);
+    if (raw is! Map<String, dynamic>) throw const FormatException('Invalid match detail payload');
+    final (:detail, line: parsedLine) = await _parseAndSaveMatch(archive, puuid, raw);
+    if (detail == null) throw const FormatException('Empty match detail payload');
+    final updated = parsedLine ?? line?.withDetail(detail, puuid);
+    if (updated != null) {
+      await archive.save({matchId: updated}, const {});
+    }
+    return DetailLoaded(detail);
+  } on RiotHttpError catch (e) {
+    if (e.status == 404) {
+      final goneLine = line?.withDetailState(DetailState.gone);
+      if (goneLine != null) {
+        await archive.save({matchId: goneLine}, const {});
+      }
+      return DetailGone(goneLine);
+    }
+    rethrow;
+  }
+});

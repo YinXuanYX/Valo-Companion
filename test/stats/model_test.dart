@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:valo_companion/stats/match_detail.dart';
 import 'package:valo_companion/stats/model.dart';
 
 void main() {
@@ -205,6 +206,58 @@ void main() {
       final draw = MatchLine.fromJson({...win.toJson(), 'outcome': 'draw'});
       expect(draw, isNot(equals(win)));
       expect(draw.hashCode, isNot(equals(win.hashCode)));
+    });
+
+    test('older JSON lines without detail fields load with defaults', () {
+      final legacy = parseMatch(fixtureJson, 'p1')!.toJson()
+        ..remove('mvp')
+        ..remove('lobbyAvgTier')
+        ..remove('durationMs')
+        ..remove('placement')
+        ..remove('detail');
+      final line = MatchLine.fromJson(legacy);
+      expect(line.mvp, MvpKind.none);
+      expect(line.lobbyAvgTier, isNull);
+      expect(line.durationMs, isNull);
+      expect(line.placement, isNull);
+      expect(line.detail, DetailState.none);
+    });
+
+    test('withDetail enriches MatchLine from real-shaped fixtures and round-trips through JSON', () {
+      Map<String, dynamic> load(String name) =>
+          jsonDecode(File('test/fixtures/riot/$name').readAsStringSync()) as Map<String, dynamic>;
+
+      final regRaw = load('match_details_regulation.json');
+      final regDetail = parseMatchDetail(regRaw)!;
+      final regLine = parseMatch(regRaw, 'puuid-1')!.withDetail(regDetail, 'puuid-1');
+      expect(regLine.mvp, MvpKind.none);
+      expect(regLine.lobbyAvgTier, 12);
+      expect(regLine.durationMs, 2419270);
+      expect(regLine.placement, isNull);
+      expect(regLine.detail, DetailState.saved);
+      final regRestored = MatchLine.fromJson(regLine.toJson());
+      expect(regRestored, equals(regLine));
+      expect(regRestored.hashCode, equals(regLine.hashCode));
+
+      final otRaw = load('match_details_overtime.json');
+      final otLine = parseMatch(otRaw, 'puuid-1')!.withDetail(parseMatchDetail(otRaw)!, 'puuid-1');
+      expect(otLine.mvp, MvpKind.match);
+      expect(otLine.lobbyAvgTier, 15);
+      expect(otLine.placement, isNull);
+
+      final dmRaw = load('match_details_deathmatch.json');
+      final dmDetail = parseMatchDetail(dmRaw)!;
+      final dmLine = parseMatch(dmRaw, 'puuid-1')!.withDetail(dmDetail, 'puuid-1');
+      expect(dmLine.placement, 8);
+      expect(dmLine.mvp, MvpKind.none);
+      expect(dmLine.lobbyAvgTier, isNull);
+      expect(dmLine.detail, DetailState.saved);
+
+      final dmWinner = parseMatch(dmRaw, 'p6')!.withDetail(dmDetail, 'p6');
+      expect(dmWinner.placement, 1);
+      expect(dmWinner.mvp, MvpKind.match);
+
+      expect(regLine.withDetailState(DetailState.gone).detail, DetailState.gone);
     });
   });
 

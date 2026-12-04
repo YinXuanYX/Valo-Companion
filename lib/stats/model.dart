@@ -1,5 +1,9 @@
 import 'dart:math' as math;
 
+import 'match_detail.dart';
+
+export 'match_detail.dart' show MvpKind;
+
 /// Queues offered by the API and stats filters.
 enum StatsQueue {
   competitive('competitive', 'Competitive'),
@@ -73,6 +77,13 @@ final class StatsQuery {
 /// Match result for the signed-in player's team.
 enum MatchOutcome { win, loss, draw }
 
+/// Whether the pruned [MatchDetail] for a match is available on disk or gone (404).
+enum DetailState { none, saved, gone }
+
+final _mvpByName = MvpKind.values.asNameMap();
+final _detailByName = DetailState.values.asNameMap();
+const _unset = Object();
+
 /// The signed-in player's numbers for ONE match.
 final class MatchLine {
   const MatchLine({
@@ -99,6 +110,11 @@ final class MatchLine {
     required this.kastRounds,
     required this.plants,
     required this.defuses,
+    this.mvp = MvpKind.none,
+    this.lobbyAvgTier,
+    this.durationMs,
+    this.placement,
+    this.detail = DetailState.none,
   });
 
   final String matchId;
@@ -124,6 +140,75 @@ final class MatchLine {
   final int kastRounds;
   final int plants;
   final int defuses;
+  final MvpKind mvp;
+  final int? lobbyAvgTier;
+  final int? durationMs;
+  final int? placement;
+  final DetailState detail;
+
+  /// Returns a copy enriched with summary fields from [d].
+  MatchLine withDetail(MatchDetail d, String puuid) {
+    final idx = d.indexOf(puuid);
+    final mvp = idx != null ? d.mvpOf(idx) : MvpKind.none;
+    int? placement;
+    if (!d.isTwoTeam && idx != null) {
+      final teamId = d.players[idx].teamId;
+      for (final t in d.teams) {
+        if (t.teamId == teamId) {
+          placement = 1 + d.teams.where((other) => other.numPoints > t.numPoints).length;
+          break;
+        }
+      }
+    }
+    return _copyWith(
+      mvp: mvp,
+      lobbyAvgTier: d.lobbyAvgTier,
+      durationMs: d.durationMs,
+      placement: placement,
+      detail: DetailState.saved,
+    );
+  }
+
+  /// Returns a copy with an updated [detail] state.
+  MatchLine withDetailState(DetailState detail) => _copyWith(detail: detail);
+
+  MatchLine _copyWith({
+    MvpKind? mvp,
+    Object? lobbyAvgTier = _unset,
+    Object? durationMs = _unset,
+    Object? placement = _unset,
+    DetailState? detail,
+  }) =>
+      MatchLine(
+        matchId: matchId,
+        start: start,
+        queueId: queueId,
+        seasonId: seasonId,
+        mapId: mapId,
+        agentId: agentId,
+        outcome: outcome,
+        roundsPlayed: roundsPlayed,
+        roundsWon: roundsWon,
+        roundsLost: roundsLost,
+        kills: kills,
+        deaths: deaths,
+        assists: assists,
+        score: score,
+        damage: damage,
+        headshots: headshots,
+        bodyshots: bodyshots,
+        legshots: legshots,
+        firstKills: firstKills,
+        firstDeaths: firstDeaths,
+        kastRounds: kastRounds,
+        plants: plants,
+        defuses: defuses,
+        mvp: mvp ?? this.mvp,
+        lobbyAvgTier: identical(lobbyAvgTier, _unset) ? this.lobbyAvgTier : lobbyAvgTier as int?,
+        durationMs: identical(durationMs, _unset) ? this.durationMs : durationMs as int?,
+        placement: identical(placement, _unset) ? this.placement : placement as int?,
+        detail: detail ?? this.detail,
+      );
 
   Map<String, dynamic> toJson() => {
         'matchId': matchId,
@@ -149,6 +234,11 @@ final class MatchLine {
         'kastRounds': kastRounds,
         'plants': plants,
         'defuses': defuses,
+        'mvp': mvp.name,
+        if (lobbyAvgTier != null) 'lobbyAvgTier': lobbyAvgTier,
+        if (durationMs != null) 'durationMs': durationMs,
+        if (placement != null) 'placement': placement,
+        'detail': detail.name,
       };
 
   factory MatchLine.fromJson(Map<String, dynamic> json) {
@@ -165,6 +255,10 @@ final class MatchLine {
     } else {
       outcome = MatchOutcome.loss;
     }
+    final mvpName = json['mvp'] as String?;
+    final mvp = mvpName == null ? MvpKind.none : (_mvpByName[mvpName] ?? MvpKind.none);
+    final detailName = json['detail'] as String?;
+    final detail = detailName == null ? DetailState.none : (_detailByName[detailName] ?? DetailState.none);
     return MatchLine(
       matchId: json['matchId'] as String,
       start: DateTime.parse(json['start'] as String),
@@ -189,6 +283,11 @@ final class MatchLine {
       kastRounds: (json['kastRounds'] as num).toInt(),
       plants: (json['plants'] as num).toInt(),
       defuses: (json['defuses'] as num).toInt(),
+      mvp: mvp,
+      lobbyAvgTier: (json['lobbyAvgTier'] as num?)?.toInt(),
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      placement: (json['placement'] as num?)?.toInt(),
+      detail: detail,
     );
   }
 
@@ -218,7 +317,12 @@ final class MatchLine {
           other.firstDeaths == firstDeaths &&
           other.kastRounds == kastRounds &&
           other.plants == plants &&
-          other.defuses == defuses;
+          other.defuses == defuses &&
+          other.mvp == mvp &&
+          other.lobbyAvgTier == lobbyAvgTier &&
+          other.durationMs == durationMs &&
+          other.placement == placement &&
+          other.detail == detail;
 
   @override
   int get hashCode => Object.hash(
@@ -236,6 +340,13 @@ final class MatchLine {
         headshots,
         firstKills,
         kastRounds,
+        Object.hash(
+          mvp,
+          lobbyAvgTier,
+          durationMs,
+          placement,
+          detail,
+        ),
       );
 }
 
