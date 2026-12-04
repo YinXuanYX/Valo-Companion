@@ -201,8 +201,9 @@ void main() {
     expect(find.text('ATK ${sides.atkWon}–${sides.atkLost} · DEF ${sides.defWon}–${sides.defLost}'), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is SkinImage && w.url == mapIcon), findsOneWidget);
     expect(find.byWidgetPredicate((w) => w is SkinImage && w.url == lobbyRank.icon), findsAtLeastNWidgets(1));
-    // Single tab entry hides the tab bar.
-    expect(find.text('SCOREBOARD'), findsNothing);
+    // Two-team detail shows the tab bar once multiple tabs exist.
+    expect(find.text('SCOREBOARD'), findsOneWidget);
+    expect(find.text('ROUNDS'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

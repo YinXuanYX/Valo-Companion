@@ -12,13 +12,16 @@ import 'theme.dart';
 import 'ui.dart';
 
 /// Formats [start] relative to [now] for match list cards.
+/// Days are calendar days in local time, so a match 42 hours ago on Monday reads '2d ago' on Wednesday.
 String relativeMatchTime(DateTime start, DateTime now) {
   final diff = now.difference(start);
   if (diff.inMinutes < 1) return 'now';
   if (diff.inHours < 1) return '${diff.inMinutes}m ago';
-  if (diff.inHours < 24) return '${diff.inHours}h ago';
-  if (diff.inDays == 1) return 'Yesterday';
-  if (diff.inDays < 7) return '${diff.inDays}d ago';
+  final s = start.toLocal(), n = now.toLocal();
+  final days = DateTime(n.year, n.month, n.day).difference(DateTime(s.year, s.month, s.day)).inDays;
+  if (days == 0) return '${diff.inHours}h ago';
+  if (days == 1) return 'Yesterday';
+  if (days < 7) return '${days}d ago';
   return dayMonth(start);
 }
 
@@ -53,7 +56,8 @@ class MatchCard extends ConsumerWidget {
     final timeLabel = relativeMatchTime(line.start, now);
 
     final agent = catalog?.agents[line.agentId];
-    final rank = line.lobbyAvgTier == null ? null : catalog?.ranks[line.lobbyAvgTier];
+    // Your rank at match time; the lobby average lives on the detail screen, labelled.
+    final rank = (line.myTier ?? 0) == 0 ? null : catalog?.ranks[line.myTier];
 
     final totalHits = line.headshots + line.bodyshots + line.legshots;
     final hsText = totalHits == 0 ? '—' : '${((line.headshots / totalHits) * 100).round()}%';
@@ -120,7 +124,7 @@ class MatchCard extends ConsumerWidget {
                               const Spacer(),
                               if (rank?.icon case final rankIcon?) ...[
                                 Tooltip(
-                                  message: rank!.name,
+                                  message: 'Your rank: ${rank!.name}',
                                   child: SkinImage(rankIcon, width: 22, height: 22),
                                 ),
                                 const SizedBox(width: 8),

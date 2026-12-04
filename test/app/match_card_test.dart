@@ -41,6 +41,7 @@ void main() {
     int legshots = 2,
     MvpKind mvp = MvpKind.none,
     int? lobbyAvgTier,
+    int? myTier,
     int? placement,
   }) =>
       MatchLine(
@@ -69,6 +70,7 @@ void main() {
         defuses: 1,
         mvp: mvp,
         lobbyAvgTier: lobbyAvgTier,
+        myTier: myTier,
         placement: placement,
       );
 
@@ -84,13 +86,18 @@ void main() {
     expect(relativeMatchTime(now.subtract(const Duration(seconds: 30)), now), 'now');
     expect(relativeMatchTime(now.subtract(const Duration(minutes: 5)), now), '5m ago');
     expect(relativeMatchTime(now.subtract(const Duration(hours: 2)), now), '2h ago');
-    expect(relativeMatchTime(now.subtract(const Duration(hours: 30)), now), 'Yesterday');
+    final local = now.toLocal();
+    final today = DateTime(local.year, local.month, local.day);
+    expect(relativeMatchTime(today.subtract(const Duration(hours: 2)), today.add(const Duration(hours: 9))), 'Yesterday');
+    // 42 hours earlier but two calendar days back: Monday 22:07 seen on Wednesday 16:00.
+    expect(relativeMatchTime(today.subtract(const Duration(days: 2)).add(const Duration(hours: 22)),
+        today.add(const Duration(hours: 16))), '2d ago');
     expect(relativeMatchTime(now.subtract(const Duration(days: 3)), now), '3d ago');
     final older = DateTime.utc(2026, 11, 12, 12, 0);
     expect(relativeMatchTime(older, now), dayMonth(older));
   });
 
-  testWidgets('renders a win with map art, score, K/D/A, ACS, HS%, MVP tag, and lobby rank icon', (tester) async {
+  testWidgets('renders a win with map art, score, K/D/A, ACS, HS%, MVP tag, and your rank icon', (tester) async {
     tester.view.physicalSize = const Size(360, 780);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -98,7 +105,7 @@ void main() {
     final line = makeLine(
       outcome: MatchOutcome.win,
       mvp: MvpKind.match,
-      lobbyAvgTier: rank.tier,
+      myTier: rank.tier,
     );
 
     await tester.pumpWidget(wrap(line));
@@ -174,7 +181,7 @@ void main() {
     expect(find.text('HS%'), findsOneWidget);
   });
 
-  testWidgets('renders an older line with no MVP tag and no lobby rank icon', (tester) async {
+  testWidgets('renders an older line with no MVP tag and no rank icon', (tester) async {
     await tester.pumpWidget(wrap(makeLine(
       mvp: MvpKind.none,
       lobbyAvgTier: null,

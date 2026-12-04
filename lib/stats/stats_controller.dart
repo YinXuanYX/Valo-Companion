@@ -254,7 +254,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
       ]..sort((a, b) => b.start.compareTo(a.start));
       final fillTargets = [
         for (final l in queueLines.take(20))
-          if (l.detail == DetailState.none) l,
+          // A saved line without myTier predates it; its detail file fills it in with no request.
+          if (l.detail == DetailState.none || (l.detail == DetailState.saved && l.myTier == null)) l,
       ];
 
       if (fillTargets.isNotEmpty) {

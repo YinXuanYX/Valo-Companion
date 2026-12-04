@@ -232,6 +232,10 @@ void main() {
       final regLine = parseMatch(regRaw, 'puuid-1')!.withDetail(regDetail, 'puuid-1');
       expect(regLine.mvp, MvpKind.none);
       expect(regLine.lobbyAvgTier, 12);
+      // The card shows your own tier, not the lobby average.
+      expect(regLine.myTier, regDetail.players[regDetail.indexOf('puuid-1')!].tier);
+      expect(regLine.myTier, isNot(regLine.lobbyAvgTier));
+      expect(MatchLine.fromJson(regLine.toJson()).myTier, regLine.myTier);
       expect(regLine.durationMs, 2419270);
       expect(regLine.placement, isNull);
       expect(regLine.detail, DetailState.saved);

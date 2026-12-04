@@ -112,6 +112,7 @@ final class MatchLine {
     required this.defuses,
     this.mvp = MvpKind.none,
     this.lobbyAvgTier,
+    this.myTier,
     this.durationMs,
     this.placement,
     this.detail = DetailState.none,
@@ -142,6 +143,9 @@ final class MatchLine {
   final int defuses;
   final MvpKind mvp;
   final int? lobbyAvgTier;
+
+  /// Your competitive tier in this match: 0 when unranked, null on lines saved before it was recorded.
+  final int? myTier;
   final int? durationMs;
   final int? placement;
   final DetailState detail;
@@ -163,6 +167,7 @@ final class MatchLine {
     return _copyWith(
       mvp: mvp,
       lobbyAvgTier: d.lobbyAvgTier,
+      myTier: idx == null ? 0 : d.players[idx].tier,
       durationMs: d.durationMs,
       placement: placement,
       detail: DetailState.saved,
@@ -175,6 +180,7 @@ final class MatchLine {
   MatchLine _copyWith({
     MvpKind? mvp,
     Object? lobbyAvgTier = _unset,
+    Object? myTier = _unset,
     Object? durationMs = _unset,
     Object? placement = _unset,
     DetailState? detail,
@@ -205,6 +211,7 @@ final class MatchLine {
         defuses: defuses,
         mvp: mvp ?? this.mvp,
         lobbyAvgTier: identical(lobbyAvgTier, _unset) ? this.lobbyAvgTier : lobbyAvgTier as int?,
+        myTier: identical(myTier, _unset) ? this.myTier : myTier as int?,
         durationMs: identical(durationMs, _unset) ? this.durationMs : durationMs as int?,
         placement: identical(placement, _unset) ? this.placement : placement as int?,
         detail: detail ?? this.detail,
@@ -236,6 +243,7 @@ final class MatchLine {
         'defuses': defuses,
         'mvp': mvp.name,
         if (lobbyAvgTier != null) 'lobbyAvgTier': lobbyAvgTier,
+        if (myTier != null) 'myTier': myTier,
         if (durationMs != null) 'durationMs': durationMs,
         if (placement != null) 'placement': placement,
         'detail': detail.name,
@@ -285,6 +293,7 @@ final class MatchLine {
       defuses: (json['defuses'] as num).toInt(),
       mvp: mvp,
       lobbyAvgTier: (json['lobbyAvgTier'] as num?)?.toInt(),
+      myTier: (json['myTier'] as num?)?.toInt(),
       durationMs: (json['durationMs'] as num?)?.toInt(),
       placement: (json['placement'] as num?)?.toInt(),
       detail: detail,
@@ -320,6 +329,7 @@ final class MatchLine {
           other.defuses == defuses &&
           other.mvp == mvp &&
           other.lobbyAvgTier == lobbyAvgTier &&
+          other.myTier == myTier &&
           other.durationMs == durationMs &&
           other.placement == placement &&
           other.detail == detail;
@@ -343,6 +353,7 @@ final class MatchLine {
         Object.hash(
           mvp,
           lobbyAvgTier,
+          myTier,
           durationMs,
           placement,
           detail,
