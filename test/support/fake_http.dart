@@ -57,9 +57,8 @@ class FakeHttp implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
-/// valorant-api.com's Cloudflare front: keeps each 200 response for its full URL (path and query) and serves
-/// it again for that URL (the real one sends max-age=14400, 4 h). Only a URL it hasn't seen reaches [origin],
-/// so `origin.requests` lists the requests that got fresh data.
+/// valorant-api.com's Cloudflare cache: replays each 200 response for the same full URL (the real one sends
+/// max-age=14400, 4 h).
 class FakeCdn implements HttpClientAdapter {
   FakeCdn(this.origin);
   final FakeHttp origin;

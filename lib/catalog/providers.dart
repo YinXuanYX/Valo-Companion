@@ -40,7 +40,7 @@ class CatalogNotifier extends AsyncNotifier<Catalog> {
     if (!ok && ref.mounted) _nextCheck = _now().add(failureCooldown);
   }
 
-  /// Pull-to-refresh. Asks `/v1/version` for the live patch now and downloads only when the patch changed.
+  /// Pull-to-refresh: syncs now, ignoring [checkCooldown].
   Future<void> refresh() => _sync();
 
   Future<bool> _sync({CatalogStore? store}) async {

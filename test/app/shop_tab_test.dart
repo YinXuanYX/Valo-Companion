@@ -75,7 +75,6 @@ String _graveMattersStorefront(Catalog catalog, {bool includeUnknownSkin = false
   });
 }
 
-/// Counts finished syncs, so a test can wait for every catalog check to end before asserting what it fetched.
 class _CountingStore extends CatalogStore {
   _CountingStore(super.dir, super.dio, {super.clock});
   var finished = 0;
@@ -227,26 +226,26 @@ void main() {
       reason: 'the card names the source and the patch it is on',
     );
 
-    for (var i = 0; i < 2; i++) {
+    const resumes = 2;
+    for (var i = 0; i < resumes; i++) {
       now = now.add(const Duration(minutes: 6));
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
     }
-    await pumpUntil(tester, () => store.finished >= 3); // the launch check, then one per resume
+    await pumpUntil(tester, () => store.finished >= 1 + resumes);
     expect(http.requests.where((p) => p == '/v1/weapons'), isEmpty,
         reason: 'valorant-api.com is still on the cached patch, so there is nothing new to download');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 11));
   });
 
-  /// valorant-api.com publishes patch M2 with the bundle, while its CDN still holds the M1 `/v1/version`.
   void publishPatchWithGraveMatters(FakeHttp http) {
     http.routes['/v1/version'] = valapiRoutes(manifestId: 'M2')['/v1/version']!;
     http.routes['/v1/bundles'] = valapiRoutes()['/v1/bundles']!;
   }
 
-  Future<Dio> warmCdn(WidgetTester tester, FakeHttp http) async {
+  Future<Dio> cdnHoldingOldVersion(WidgetTester tester, FakeHttp http) async {
     final cdn = FakeCdn(http);
     await tester.runAsync(() => cdn.dio().get<Object>('https://valorant-api.com/v1/version'));
     return cdn.dio();
@@ -263,7 +262,7 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final store = CatalogStore(catalogDir, await warmCdn(tester, http), clock: () => now);
+    final store = CatalogStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
     final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
@@ -308,7 +307,7 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final store = CatalogStore(catalogDir, await warmCdn(tester, http), clock: () => now);
+    final store = CatalogStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
     final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([

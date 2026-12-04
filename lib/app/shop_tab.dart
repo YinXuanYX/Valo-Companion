@@ -21,7 +21,6 @@ import 'skin_inspector.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-/// Refreshes the storefront and wallet, then checks valorant-api.com for a new catalog patch.
 Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
   await refreshResource(
     context,

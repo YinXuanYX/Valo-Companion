@@ -37,8 +37,7 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  /// A phone that synced patch M1 yesterday launches while valorant-api.com's CDN holds `/v1/version` (fetched
-  /// by another client), then valorant-api.com publishes M2.
+  /// Launches on cached patch M1 behind a CDN that already holds the M1 `/v1/version`, then publishes M2 at the origin.
   Future<ProviderContainer> launchThenPublishPatch() async {
     await CatalogStore(dir, FakeHttp(valapiRoutes(manifestId: 'M1')).dio(), clock: () => now).sync();
     final origin = FakeHttp(valapiRoutes(manifestId: 'M1'));
