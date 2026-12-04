@@ -12,7 +12,6 @@ import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/collection/alerts.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/main.dart';
-import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../support/fake_http.dart';
 import '../support/pump_until.dart';
@@ -23,7 +22,6 @@ class _Host extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(shopWidgetProvider, (_, _) {});
     return Scaffold(
       body: TextButton(
         onPressed: () => showSettingsSheet(context, ref),
@@ -41,8 +39,7 @@ void main() {
     deleteTempDir(dir);
   });
 
-  testWidgets('signing out turns the daily background check off, cancels the job, and writes a signedOut widget snapshot',
-      (tester) async {
+  testWidgets('signing out turns the daily background check off and cancels the job', (tester) async {
     final platformCalls = <String>[];
     const channel = MethodChannel('valo/platform');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -57,7 +54,6 @@ void main() {
       ..writeAsStringSync(
           jsonEncode(const Account(puuid: Puuid('p'), shard: Shard.ap, gameName: 'P', tagLine: 'T').toJson()));
     File('${dir.path}/alerts.json').writeAsStringSync(jsonEncode({'enabled': true, 'notify': true}));
-    var redraws = 0;
 
     await tester.pumpWidget(appScope(
       overrides: [
@@ -65,7 +61,6 @@ void main() {
         dioProvider.overrideWithValue(FakeHttp({}).dio()),
         accountFileProvider.overrideWithValue(accountFile),
         clearCookiesProvider.overrideWithValue(() async {}),
-        shopWidgetRedrawProvider.overrideWithValue(() async => redraws++),
       ],
       child: MaterialApp(theme: buildTheme(), home: const _Host()),
     ));
@@ -81,17 +76,12 @@ void main() {
 
     await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
     final container = ProviderScope.containerOf(tester.element(find.byType(_Host)));
-    await pumpUntil(tester, () => container.read(authProvider) is SignedOut && redraws >= 1);
+    await pumpUntil(tester, () => container.read(authProvider) is SignedOut);
 
     expect(container.read(authProvider), isA<SignedOut>());
     expect((await container.read(alertsProvider.future)).enabled, isFalse);
     final rawAlerts = jsonDecode(File('${dir.path}/alerts.json').readAsStringSync()) as Map<String, dynamic>;
     expect(rawAlerts['enabled'], isFalse);
     expect(platformCalls, contains('cancelShopCheck'));
-
-    final widgetFile = File('${dir.path}/widget_shop.json');
-    expect(widgetFile.existsSync(), isTrue);
-    expect((jsonDecode(widgetFile.readAsStringSync()) as Map<String, dynamic>)['status'], 'signedOut');
-    expect(redraws, greaterThanOrEqualTo(1));
   });
 }

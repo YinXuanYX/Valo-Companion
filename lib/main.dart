@@ -13,7 +13,6 @@ import 'platform.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  initPlatformHandlers();
   final reauth = HiddenReauth();
   runApp(appScope(
     overrides: [

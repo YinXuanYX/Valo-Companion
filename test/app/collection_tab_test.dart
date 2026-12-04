@@ -20,7 +20,6 @@ import 'package:valo_companion/owned/owned_controller.dart';
 import 'package:valo_companion/platform.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
-import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../support/fake_http.dart';
@@ -203,7 +202,6 @@ void main() {
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
         catalogProvider.overrideWith(() => _Catalog(catalog)),
         shopProvider.overrideWith(_NoShop.new),
-        shopWidgetRedrawProvider.overrideWithValue(() async {}),
       ],
       child: const ValoApp(),
     ));
