@@ -215,4 +215,39 @@ void main() {
     print('filterMatches 1000-line text query median: $medianUs us');
     expect(medianUs, lessThan(20000));
   });
+
+  group('visibleOutcomeFilters', () {
+    test('returns empty for Deathmatch regardless of draws or selected filter', () {
+      final drawLines = [_line('d1', outcome: MatchOutcome.draw)];
+      expect(visibleOutcomeFilters(StatsQueue.deathmatch, lines), isEmpty);
+      expect(visibleOutcomeFilters(StatsQueue.deathmatch, drawLines), isEmpty);
+      expect(
+        visibleOutcomeFilters(StatsQueue.deathmatch, lines, selected: OutcomeFilter.wins),
+        isEmpty,
+      );
+      expect(
+        visibleOutcomeFilters(StatsQueue.deathmatch, drawLines, selected: OutcomeFilter.draws),
+        isEmpty,
+      );
+    });
+
+    test('omits draws on other queues unless list contains a draw or DRAWS is selected', () {
+      final noDraws = [
+        _line('w1', outcome: MatchOutcome.win),
+        _line('l1', outcome: MatchOutcome.loss),
+      ];
+      expect(
+        visibleOutcomeFilters(StatsQueue.competitive, noDraws),
+        [OutcomeFilter.all, OutcomeFilter.wins, OutcomeFilter.losses],
+      );
+      expect(
+        visibleOutcomeFilters(StatsQueue.unrated, noDraws, selected: OutcomeFilter.draws),
+        [OutcomeFilter.all, OutcomeFilter.wins, OutcomeFilter.losses, OutcomeFilter.draws],
+      );
+      expect(
+        visibleOutcomeFilters(StatsQueue.competitive, lines),
+        [OutcomeFilter.all, OutcomeFilter.wins, OutcomeFilter.losses, OutcomeFilter.draws],
+      );
+    });
+  });
 }

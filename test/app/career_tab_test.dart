@@ -15,6 +15,7 @@ import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/stats/match_filter.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -575,7 +576,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'omen');
-      await tester.tap(find.text('DRAWS'));
+      await tester.tap(find.text('WINS'));
       await tester.pumpAndSettle();
 
       expect(find.byType(MatchCard), findsNothing);
@@ -654,6 +655,212 @@ void main() {
       expect(find.byType(MatchCard), findsOneWidget);
       expect(find.text('BIND'), findsOneWidget);
     });
+
+    testWidgets('hides DRAWS chip without draws, shows it with a draw, and hides outcomes on Deathmatch',
+        (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final unratedQuery = StatsQuery(StatsQueue.unrated, compQuery.range);
+      final dmQuery = StatsQuery(StatsQueue.deathmatch, compQuery.range);
+      final compView = StatsView(
+        lines: [
+          makeLine('c1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('c2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+      final unratedView = StatsView(
+        lines: [
+          makeLine('u1', mapId: bind, agentId: jett, outcome: MatchOutcome.win, queueId: 'unrated'),
+          makeLine('u2', mapId: bind, agentId: omen, outcome: MatchOutcome.draw, queueId: 'unrated'),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+      final dmView = StatsView(
+        lines: [
+          makeLine('d1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win, queueId: 'deathmatch'),
+          makeLine('d2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss, queueId: 'deathmatch'),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+
+      final container = ProviderContainer(overrides: [
+        selectedTabProvider.overrideWith(_CareerSelected.new),
+        dioProvider.overrideWithValue(FakeHttp({}).dio()),
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(account),
+        catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+        statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+        statsProvider(unratedQuery).overrideWith(() => _FakeStatsNotifier(unratedQuery, unratedView)),
+        statsProvider(dmQuery).overrideWith(() => _FakeStatsNotifier(dmQuery, dmView)),
+      ]);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Competitive without draws: ALL, WINS, LOSSES shown; DRAWS hidden.
+      expect(find.widgetWithText(ChoiceChip, 'ALL'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'WINS'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'LOSSES'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsNothing);
+
+      // Select WINS before leaving Competitive.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'WINS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsOneWidget);
+
+      // Unrated has a draw, so DRAWS chip appears.
+      await tester.tap(find.text('COMPETITIVE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UNRATED').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsOneWidget);
+
+      // Switching to Deathmatch hides outcome chips and resets selected WINS filter.
+      await tester.tap(find.text('UNRATED'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEATHMATCH').last);
+      await tester.pumpAndSettle();
+
+      expect(find.widgetWithText(ChoiceChip, 'ALL'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'WINS'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'LOSSES'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'DRAWS'), findsNothing);
+      expect(container.read(careerFilterProvider).outcome, OutcomeFilter.all);
+      expect(find.byType(MatchCard), findsNWidgets(2));
+    });
+  });
+
+  testWidgets('Deathmatch STATS renders placement summary and omits round/damage metrics', (tester) async {
+    tester.view.physicalSize = const Size(360, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final account = writeAccount();
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    final dmQuery = StatsQuery(StatsQueue.deathmatch, compQuery.range);
+    MatchLine dmLine(
+      String id, {
+      required int placement,
+      required int kills,
+      required int deaths,
+      required String agentId,
+      required String mapId,
+    }) =>
+        MatchLine.fromJson({
+          ...sampleLine.toJson(),
+          'matchId': id,
+          'queueId': 'deathmatch',
+          'agentId': agentId,
+          'mapId': mapId,
+          'placement': placement,
+          'kills': kills,
+          'deaths': deaths,
+          'assists': 1,
+          'roundsPlayed': 1,
+          'roundsWon': placement == 1 ? 1 : 0,
+          'roundsLost': placement == 1 ? 0 : 1,
+          'outcome': placement == 1 ? 'win' : 'loss',
+          'damage': 0,
+          'headshots': 0,
+          'bodyshots': 0,
+          'legshots': 0,
+          'firstKills': 0,
+          'firstDeaths': 0,
+          'kastRounds': 0,
+          'plants': 0,
+          'defuses': 0,
+        });
+
+    const ascent = '/Game/Maps/Ascent/Ascent';
+    const split = '/Game/Maps/Bonsai/Bonsai';
+    const jett = 'add6443a-41bd-e414-f6ad-e58d267f4e95';
+    const reyna = 'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc';
+
+    final dmView = StatsView(
+      lines: [
+        dmLine('dm1', placement: 2, kills: 28, deaths: 20, agentId: jett, mapId: ascent),
+        dmLine('dm2', placement: 5, kills: 32, deaths: 20, agentId: reyna, mapId: split),
+        dmLine('dm3', placement: 1, kills: 40, deaths: 10, agentId: jett, mapId: ascent),
+      ],
+      loaded: 3,
+      total: 3,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
+          dioProvider.overrideWithValue(FakeHttp({}).dio()),
+          filesDirProvider.overrideWithValue(dir.path),
+          accountFileProvider.overrideWithValue(account),
+          catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+          statsProvider(compQuery).overrideWith(
+            () => _FakeStatsNotifier(compQuery, const StatsView(lines: [], loaded: 0, total: 0)),
+          ),
+          statsProvider(dmQuery).overrideWith(() => _FakeStatsNotifier(dmQuery, dmView)),
+        ],
+        child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('COMPETITIVE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('DEATHMATCH').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PLACEMENT SUMMARY'), findsOneWidget);
+    expect(find.text('3 MATCHES'), findsOneWidget);
+    expect(find.text('AVG PLACEMENT'), findsOneWidget);
+    expect(find.text('2.7'), findsOneWidget);
+    expect(find.text('BEST PLACEMENT'), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    expect(find.text('TOP-3 FINISHES'), findsOneWidget);
+    expect(find.text('KILLS / MATCH'), findsOneWidget);
+    expect(find.text('33.3'), findsOneWidget);
+    expect(find.text('2.00'), findsWidgets);
+    expect(
+      find.text("Riot doesn't record damage in Deathmatch, so ADR and HS% aren't available."),
+      findsOneWidget,
+    );
+
+    expect(find.byType(StatsRadar), findsNothing);
+    expect(find.text('PERFORMANCE RADAR'), findsNothing);
+    expect(find.text('WIN RATE'), findsNothing);
+    expect(find.text('WIN %'), findsNothing);
+    expect(find.text('WIN - LOSS'), findsNothing);
+    expect(find.text('WIN%'), findsNothing);
+    expect(find.text('ADR'), findsNothing);
+    expect(find.text('HS%'), findsNothing);
+    expect(find.text('ACS'), findsNothing);
+    expect(find.text('KAST%'), findsNothing);
+    expect(find.text('FK / ROUND'), findsNothing);
+    expect(find.text('FD / ROUND'), findsNothing);
+    expect(find.text('PLANTS'), findsNothing);
+    expect(find.text('DEFUSES'), findsNothing);
+
+    expect(find.text('MATCH TRENDS'), findsOneWidget);
+    expect(find.text('KILLS'), findsAtLeastNWidgets(1));
+    expect(find.text('K/D'), findsAtLeastNWidgets(1));
+    await tester.tap(find.widgetWithText(GestureDetector, 'K/D').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('AGENT BREAKDOWN'), findsOneWidget);
+    expect(find.text('MAP BREAKDOWN'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
 

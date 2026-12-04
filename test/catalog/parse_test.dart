@@ -155,11 +155,22 @@ void main() {
     expect(catalog.borderFor(250)!.startingLevel, 40); // highest border in the fixture
   });
 
-  test('agents resolve by uuid with name and displayIcon', () {
+  test('agents resolve by uuid with name, displayIcon, and abilities map', () {
     final jett = catalog.agents['add6443a-41bd-e414-f6ad-e58d267f4e95'];
     expect(jett, isNotNull);
     expect(jett!.name, 'Jett');
     expect(jett.icon, contains('displayicon.png'));
+    expect(jett.abilities, {
+      'Ability1': 'Updraft',
+      'Ability2': 'Tailwind',
+      'Grenade': 'Cloudburst',
+      'Ultimate': 'Blade Storm',
+      'Passive': 'Drift',
+    });
+
+    final reyna = catalog.agents['a3bfb853-43b2-7238-a4f1-ad90e9e46bcc']!;
+    expect(reyna.abilities['Grenade'], 'Leer');
+    expect(reyna.abilities['Ultimate'], 'Empress');
   });
 
   test('maps are keyed by mapUrl with name and listViewIcon', () {

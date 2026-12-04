@@ -476,7 +476,7 @@ class _WeaponRow extends StatelessWidget {
     };
     final fallbackIcon = switch (weapon.kind) {
       WeaponGroupKind.weapon => Icons.gps_fixed,
-      WeaponGroupKind.abilities => Icons.auto_awesome,
+      WeaponGroupKind.abilities => null,
       WeaponGroupKind.other => Icons.bolt,
     };
 
@@ -492,7 +492,9 @@ class _WeaponRow extends StatelessWidget {
             height: 22,
             child: weapon.icon != null
                 ? SkinImage(weapon.icon, width: 48, height: 22, fit: BoxFit.contain)
-                : Center(child: Icon(fallbackIcon, size: 16, color: Palette.muted)),
+                : fallbackIcon != null
+                    ? Center(child: Icon(fallbackIcon, size: 16, color: Palette.muted))
+                    : const SizedBox.shrink(),
           ),
           const SizedBox(width: 10),
           Expanded(

@@ -126,10 +126,18 @@ final class BundleArt {
 }
 
 final class Agent {
-  const Agent({required this.id, required this.name, required this.icon});
+  const Agent({
+    required this.id,
+    required this.name,
+    required this.icon,
+    this.abilities = const {},
+  });
   final String id;
   final String name;
   final String? icon;
+
+  /// Ability slot (`Ability1`, `Ability2`, `Grenade`, `Ultimate`, `Passive`) -> display name.
+  final Map<String, String> abilities;
 }
 
 final class GameMap {

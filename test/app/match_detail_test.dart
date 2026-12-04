@@ -360,14 +360,16 @@ void main() {
     expect(find.text('DEFEAT'), findsOneWidget);
   });
 
-  testWidgets('Deathmatch shows simple summary with placement, K/D/A, score, kills, and — for HS% and ADR',
+  testWidgets('Deathmatch shows K/D/A, K/D, score, muted caption, and STANDINGS sorted by placement',
       (tester) async {
-    tester.view.physicalSize = const Size(360, 780);
+    tester.view.physicalSize = const Size(360, 1400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    final me = deathmatch.players[deathmatch.indexOf('puuid-1')!];
+    final myIndex = deathmatch.indexOf('puuid-1')!;
+    final me = deathmatch.players[myIndex];
     final placement = placementOf(deathmatch, 'puuid-1')!;
+    final standings = standingsOf(deathmatch);
 
     await tester.pumpWidget(wrapDetail(
       matchId: deathmatch.matchId,
@@ -378,13 +380,61 @@ void main() {
     expect(find.text('#${placement.rank} of ${placement.total}'), findsOneWidget);
     expect(find.text('Deathmatch'), findsOneWidget);
     expect(find.text('${me.kills} / ${me.deaths} / ${me.assists}'), findsOneWidget);
-    expect(find.text('${me.kills}'), findsOneWidget);
-    expect(find.text('${me.score}'), findsOneWidget);
-    expect(find.text('ADR'), findsOneWidget);
-    expect(find.text('HS%'), findsOneWidget);
-    expect(find.text('—'), findsNWidgets(2));
+    expect(find.text('K/D'), findsOneWidget);
+    expect(find.text((me.kills / me.deaths).toStringAsFixed(2)), findsOneWidget);
+    expect(find.text('${me.score}'), findsAtLeastNWidgets(1));
+    expect(
+      find.text("Riot doesn't record damage in Deathmatch, so ADR and HS% aren't available."),
+      findsOneWidget,
+    );
+    expect(find.text('KILLS'), findsNothing);
+    expect(find.text('ADR'), findsNothing);
+    expect(find.text('HS%'), findsNothing);
+    expect(find.text('—'), findsNothing);
     expect(find.byType(MatchScoreboard), findsNothing);
     expect(find.text('SCOREBOARD'), findsNothing);
+
+    expect(find.text('STANDINGS'), findsOneWidget);
+    var prevDy = -double.infinity;
+    for (final s in standings) {
+      final rowFinder = find.byKey(ValueKey('standings-row-${s.index}'));
+      expect(rowFinder, findsOneWidget);
+      final dy = tester.getTopLeft(rowFinder).dy;
+      expect(dy, greaterThan(prevDy));
+      prevDy = dy;
+
+      final agent = catalog.agents[s.player.agentId]!;
+      expect(find.descendant(of: rowFinder, matching: find.text('#${s.rank}')), findsOneWidget);
+      expect(find.descendant(of: rowFinder, matching: find.text(agent.name)), findsOneWidget);
+      expect(
+        find.descendant(
+          of: rowFinder,
+          matching: find.text('${s.player.kills}/${s.player.deaths}/${s.player.assists}'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: rowFinder, matching: find.text('${s.player.score}')), findsOneWidget);
+      expect(
+        find.descendant(
+          of: rowFinder,
+          matching: find.byWidgetPredicate((w) => w is SkinImage && w.url == agent.icon),
+        ),
+        findsOneWidget,
+      );
+
+      final container = tester.widget<Container>(
+        find.descendant(of: rowFinder, matching: find.byType(Container)).first,
+      );
+      final decoration = container.decoration! as BoxDecoration;
+      if (s.index == myIndex) {
+        expect(find.descendant(of: rowFinder, matching: find.text('TestUser#NA1')), findsOneWidget);
+        expect(find.descendant(of: rowFinder, matching: find.text('YOU')), findsOneWidget);
+        expect(decoration.color, Palette.redWash);
+      } else {
+        expect(find.descendant(of: rowFinder, matching: find.text('YOU')), findsNothing);
+        expect(decoration.color, Colors.transparent);
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 

@@ -218,4 +218,110 @@ void main() {
     expect(find.text('KILLS BY WEAPON'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('ability rows show named ability with agent icon or nothing when icon is null', (tester) async {
+    const chamberId = 'chamber';
+    const tourDeForce = '39099fb5-4293-def4-1e09-2e9080ce7456';
+    final detail = MatchDetail(
+      matchId: 'ability-perf',
+      mapId: '/Game/Maps/Ascent/Ascent',
+      queueId: 'competitive',
+      start: DateTime.utc(2026, 12, 2),
+      durationMs: 60000,
+      completionState: 'Completed',
+      players: const [
+        DetailPlayer(puuid: 'me', gameName: '', tagLine: '', teamId: 'Red', partyId: '', agentId: chamberId, tier: 0, score: 400, roundsPlayed: 1, kills: 2, deaths: 0, assists: 0),
+        DetailPlayer(puuid: 'e1', gameName: '', tagLine: '', teamId: 'Blue', partyId: '', agentId: 'e', tier: 0, score: 0, roundsPlayed: 1, kills: 0, deaths: 2, assists: 0),
+      ],
+      teams: const [
+        TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
+        TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
+      ],
+      items: const [tourDeForce, 'Ability1'],
+      rounds: const [
+        Round(
+          number: 0,
+          winningTeam: 'Red',
+          winningSide: Side.attacker,
+          end: RoundEnd.elimination,
+          kills: [
+            Kill(ms: 100, killer: 0, victim: 1, item: 0, kind: KillKind.weapon),
+            Kill(ms: 200, killer: 0, victim: 1, item: 1, kind: KillKind.ability),
+          ],
+          stats: [],
+        ),
+      ],
+    );
+
+    final withIconCatalog = Catalog(
+      manifestId: catalog.manifestId,
+      clientVersion: catalog.clientVersion,
+      weapons: const {},
+      skins: const {},
+      levelToSkin: const {},
+      chromaToSkin: const {},
+      tiers: const [],
+      bundles: const {},
+      buddies: const {},
+      cards: const {},
+      sprays: const {},
+      titles: const {},
+      flex: const {},
+      ranks: const {},
+      acts: const {},
+      levelBorders: const [],
+      agents: const {
+        chamberId: Agent(
+          id: chamberId,
+          name: 'Chamber',
+          icon: 'https://example.test/chamber.png',
+          abilities: {'Ultimate': 'Tour De Force'},
+        ),
+      },
+      maps: const {},
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: ListView(
+            children: [MatchPerformance(detail: detail, myIndex: 0, catalog: withIconCatalog)],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tourRow = find.byKey(const ValueKey('weapon-row-abilities-Tour De Force'));
+    expect(find.descendant(of: tourRow, matching: find.text('Tour De Force')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: tourRow,
+        matching: find.byWidgetPredicate((w) => w is SkinImage && w.url == 'https://example.test/chamber.png'),
+      ),
+      findsOneWidget,
+    );
+
+    final fallbackRow = find.byKey(const ValueKey('weapon-row-abilities-Abilities'));
+    expect(find.descendant(of: fallbackRow, matching: find.text('Abilities')), findsOneWidget);
+
+    // With null catalog, ability row shows no icon widget at all (nothing, not a placeholder weapon icon).
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: ListView(
+            children: [MatchPerformance(detail: detail, myIndex: 0, catalog: null)],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final weaponsSection = find.byKey(const Key('performance-weapons'));
+    expect(find.descendant(of: weaponsSection, matching: find.text('Abilities')), findsOneWidget);
+    expect(find.descendant(of: weaponsSection, matching: find.byType(SkinImage)), findsNothing);
+    expect(find.descendant(of: weaponsSection, matching: find.byType(Icon)), findsNothing);
+  });
 }

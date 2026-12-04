@@ -268,7 +268,7 @@ void main() {
       acts: catalog.acts,
       levelBorders: catalog.levelBorders,
       agents: const {
-        'a1': Agent(id: 'a1', name: 'Jett', icon: null),
+        'a1': Agent(id: 'a1', name: 'Jett', icon: null, abilities: {'Ultimate': 'Blade Storm'}),
         'a2': Agent(id: 'a2', name: 'Omen', icon: null),
       },
       maps: catalog.maps,
@@ -289,7 +289,7 @@ void main() {
         TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
         TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
       ],
-      items: const [rifleUuid],
+      items: const [rifleUuid, 'Ultimate'],
       rounds: const [
         Round(
           number: 0,
@@ -298,6 +298,7 @@ void main() {
           end: RoundEnd.elimination,
           kills: [
             Kill(ms: 10000, killer: 0, victim: 1, item: 0, kind: KillKind.weapon),
+            Kill(ms: 15000, killer: 0, victim: 1, item: 1, kind: KillKind.ability),
             Kill(ms: 20000, killer: 0, victim: 1, kind: KillKind.ability),
             Kill(ms: 30000, killer: 0, victim: 1, kind: KillKind.bomb),
             Kill(ms: 40000, killer: 0, victim: 1, kind: KillKind.melee),
@@ -326,12 +327,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Vandal'), findsOneWidget);
+    expect(find.text('Blade Storm'), findsOneWidget);
     expect(find.text('Ability'), findsOneWidget);
     expect(find.text('Spike'), findsOneWidget);
     expect(find.text('Melee'), findsOneWidget);
     expect(find.text('Fall'), findsOneWidget);
-    expect(find.text('You'), findsNWidgets(5));
-    expect(find.text('Omen'), findsNWidgets(5));
+    expect(find.text('You'), findsNWidgets(6));
+    expect(find.text('Omen'), findsNWidgets(6));
 
     await tester.tap(find.byKey(const ValueKey('round-tile-1')));
     await tester.pump();
@@ -370,6 +372,102 @@ void main() {
 
     expect(find.byType(MatchRounds), findsOneWidget);
     expect(find.text('ROUND 1 · WON · Elimination'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('round strip legend lists only present round-end icons, highlight dot, and Semantics at 360dp',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final myIndex = regulation.indexOf('puuid-1')!;
+    final summaries = roundSummariesOf(regulation, myIndex: myIndex);
+    final fbSummary = summaries.firstWhere((s) => s.firstBloodByMe && !s.multiKill);
+    final multiSummary = summaries.firstWhere((s) => !s.firstBloodByMe && s.multiKill);
+    final plainSummary = summaries.firstWhere((s) => !s.hasHighlight);
+
+    await tester.pumpWidget(wrapRounds(regulation, myIndex: myIndex));
+    await tester.pumpAndSettle();
+
+    final legend = find.byKey(const Key('round-strip-legend'));
+    expect(legend, findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Elimination')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike detonated')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike defused')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Time ran out')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Surrendered')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Your first kill or 3+ kills')), findsOneWidget);
+
+    // Highlighted round tiles carry their highlight in their Semantics label.
+    final semanticsHandle = tester.ensureSemantics();
+    try {
+      final fbSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${fbSummary.index}')));
+      expect(fbSemantics.label, 'Round ${fbSummary.displayNumber}, Your first kill');
+
+      final multiSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${multiSummary.index}')));
+      expect(multiSemantics.label, 'Round ${multiSummary.displayNumber}, 3+ kills');
+
+      final plainSemantics = tester.getSemantics(find.byKey(ValueKey('round-tile-${plainSummary.index}')));
+      expect(plainSemantics.label, 'Round ${plainSummary.displayNumber}');
+    } finally {
+      semanticsHandle.dispose();
+    }
+
+    // Surrender fixture with null myIndex shows present round ends and omits Spike detonated/Time ran out and highlight.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MatchRounds(detail: surrender, myIndex: null, catalog: catalog),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: legend, matching: find.text('Elimination')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike defused')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Surrendered')), findsOneWidget);
+    expect(find.descendant(of: legend, matching: find.text('Spike detonated')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Time ran out')), findsNothing);
+    expect(find.descendant(of: legend, matching: find.text('Your first kill or 3+ kills')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('interleaves spike plant and defuse into the kill feed in round time order', (tester) async {
+    tester.view.physicalSize = const Size(360, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final myIndex = regulation.indexOf('puuid-1')!;
+    // Round 5 (index 4) has kills before plant (92958 ms), two kills after plant (95494, 96401 ms), and defuse (106408 ms).
+    final r5 = regulation.rounds[4];
+    expect(r5.kills.where((k) => k.ms < r5.plant!.ms), isNotEmpty);
+    expect(r5.kills.where((k) => k.ms > r5.plant!.ms && k.ms < r5.defuse!.ms), isNotEmpty);
+
+    await tester.pumpWidget(wrapRounds(regulation, myIndex: myIndex));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('round-tile-4')));
+    await tester.pump();
+
+    final plantDy = tester.getTopLeft(find.byKey(const ValueKey('plant-row'))).dy;
+    final defuseDy = tester.getTopLeft(find.byKey(const ValueKey('defuse-row'))).dy;
+    expect(defuseDy, greaterThan(plantDy));
+
+    var prevDy = -double.infinity;
+    for (var i = 0; i < r5.kills.length; i++) {
+      final killDy = tester.getTopLeft(find.byKey(ValueKey('kill-row-$i'))).dy;
+      expect(killDy, greaterThan(prevDy));
+      prevDy = killDy;
+      if (r5.kills[i].ms < r5.plant!.ms) {
+        expect(killDy, lessThan(plantDy));
+      } else {
+        expect(killDy, greaterThan(plantDy));
+        expect(killDy, lessThan(defuseDy));
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 }

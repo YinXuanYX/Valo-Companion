@@ -234,6 +234,24 @@ void main() {
     });
   });
 
+  group('standingsOf', () {
+    test('sorts Deathmatch players in placementOf order and breaks ties by score', () {
+      final dm = parseMatchDetail(_loadFixture('match_details_deathmatch.json'))!;
+      final standings = standingsOf(dm);
+      expect(standings, hasLength(dm.players.length));
+      for (var i = 0; i < standings.length; i++) {
+        expect(standings[i].rank, placementOf(dm, standings[i].player.puuid)!.rank);
+        if (i > 0) {
+          expect(standings[i].rank, greaterThanOrEqualTo(standings[i - 1].rank));
+        }
+      }
+      // p3 (37 pts, score 11268) outranks p7 (36 pts, score 11507) because placement uses numPoints.
+      expect(standings[0].player.puuid, 'p6');
+      expect(standings[1].player.puuid, 'p3');
+      expect(standings[2].player.puuid, 'p7');
+    });
+  });
+
   group('outcomeForTeam', () {
     test('identifies win, loss, and draw', () {
       final reg = parseMatchDetail(_loadFixture('match_details_regulation.json'))!;

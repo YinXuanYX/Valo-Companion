@@ -47,19 +47,40 @@ Map<String, dynamic> _loadFixture(String name) =>
   );
 }
 
-DetailPlayer _stubPlayer(String id, String teamId) => DetailPlayer(
+DetailPlayer _stubPlayer(String id, String teamId, {String? agentId}) => DetailPlayer(
       puuid: id,
       gameName: '',
       tagLine: '',
       teamId: teamId,
       partyId: '',
-      agentId: 'agent-$id',
+      agentId: agentId ?? 'agent-$id',
       tier: 12,
       score: 0,
       roundsPlayed: 0,
       kills: 0,
       deaths: 0,
       assists: 0,
+    );
+
+Catalog _withAgents(Catalog base, Map<String, Agent> extra) => Catalog(
+      manifestId: base.manifestId,
+      clientVersion: base.clientVersion,
+      weapons: base.weapons,
+      skins: base.skins,
+      levelToSkin: base.levelToSkin,
+      chromaToSkin: base.chromaToSkin,
+      tiers: base.tiers,
+      bundles: base.bundles,
+      buddies: base.buddies,
+      cards: base.cards,
+      sprays: base.sprays,
+      titles: base.titles,
+      flex: base.flex,
+      ranks: base.ranks,
+      acts: base.acts,
+      levelBorders: base.levelBorders,
+      agents: {...base.agents, ...extra},
+      maps: base.maps,
     );
 
 void main() {
@@ -299,6 +320,224 @@ void main() {
       expect(rows[0].icon, isNull);
       expect(rows[2].icon, isNull);
       expect(rows[3].icon, isNull);
+    });
+
+    test('splits named abilities into separate rows with agent icon and classifies ability weapon UUIDs', () {
+      const chamberId = '22697a3d-45bf-8dd7-4fec-84a9e28c69d7';
+      const neonId = 'bb2a4828-46eb-8cd1-e765-15848195d751';
+      const headhunterUuid = '856d9a7e-4b06-dc37-15dc-9d809c37cb90';
+      const tourDeForceUuid = '39099fb5-4293-def4-1e09-2e9080ce7456';
+      const overdriveUuid = '95336ae4-45d4-1032-cfaf-6bad01910607';
+      const reynaId = 'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc';
+
+      final richCatalog = _withAgents(catalog, {
+        chamberId: const Agent(
+          id: chamberId,
+          name: 'Chamber',
+          icon: 'https://example.test/chamber.png',
+          abilities: {'Ability1': 'Headhunter', 'Ultimate': 'Tour De Force'},
+        ),
+        neonId: const Agent(
+          id: neonId,
+          name: 'Neon',
+          icon: 'https://example.test/neon.png',
+          abilities: {'Ultimate': 'Overdrive'},
+        ),
+      });
+
+      final vandal = richCatalog.weapons.values.singleWhere((w) => w.name == 'Vandal');
+      final chamberMatch = MatchDetail(
+        matchId: 'chamber-match',
+        mapId: '/Game/Maps/Ascent/Ascent',
+        queueId: 'competitive',
+        start: DateTime.utc(2026, 12, 2),
+        durationMs: 60000,
+        completionState: 'Completed',
+        players: [
+          _stubPlayer('me', 'Red', agentId: chamberId),
+          _stubPlayer('enemy', 'Blue', agentId: reynaId),
+        ],
+        teams: const [
+          TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
+          TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
+        ],
+        items: [
+          vandal.id.value,
+          headhunterUuid,
+          tourDeForceUuid,
+          'GrenadeAbility',
+        ],
+        rounds: const [
+          Round(
+            number: 0,
+            winningTeam: 'Red',
+            winningSide: Side.attacker,
+            end: RoundEnd.elimination,
+            kills: [
+              Kill(ms: 100, killer: 0, victim: 1, item: 0, kind: KillKind.weapon),
+              Kill(ms: 200, killer: 0, victim: 1, item: 1, kind: KillKind.weapon),
+              Kill(ms: 300, killer: 0, victim: 1, item: 1, kind: KillKind.weapon),
+              Kill(ms: 400, killer: 0, victim: 1, item: 2, kind: KillKind.weapon),
+              Kill(ms: 500, killer: 0, victim: 1, item: 3, kind: KillKind.ability),
+            ],
+            stats: [],
+          ),
+        ],
+      );
+
+      final rows = weaponKillsOf(chamberMatch, 0, richCatalog);
+      expect(
+        rows.map((w) => (w.kind, w.name, w.kills, w.icon)).toList(),
+        [
+          (WeaponGroupKind.abilities, 'Headhunter', 2, 'https://example.test/chamber.png'),
+          (WeaponGroupKind.weapon, 'Vandal', 1, vandal.icon),
+          (WeaponGroupKind.abilities, 'Abilities', 1, 'https://example.test/chamber.png'),
+          (WeaponGroupKind.abilities, 'Tour De Force', 1, 'https://example.test/chamber.png'),
+        ],
+      );
+
+      // With null catalog, ability-weapon UUIDs still group under Abilities instead of Unknown weapon.
+      final nullRows = weaponKillsOf(chamberMatch, 0, null);
+      expect(
+        nullRows.map((w) => (w.kind, w.name, w.kills, w.icon)).toList(),
+        [
+          (WeaponGroupKind.abilities, 'Abilities', 4, null),
+          (WeaponGroupKind.weapon, 'Unknown weapon', 1, null),
+        ],
+      );
+
+      // Jett ability slots + Neon Overdrive UUID resolve cleanly.
+      const jettId = 'add6443a-41bd-e414-f6ad-e58d267f4e95';
+      final jettMatch = MatchDetail(
+        matchId: 'jett-neon',
+        mapId: '/Game/Maps/Ascent/Ascent',
+        queueId: 'competitive',
+        start: DateTime.utc(2026, 12, 2),
+        durationMs: 60000,
+        completionState: 'Completed',
+        players: [
+          _stubPlayer('jett', 'Red', agentId: jettId),
+          _stubPlayer('neon', 'Blue', agentId: neonId),
+        ],
+        teams: const [
+          TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
+          TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
+        ],
+        items: ['Ultimate', 'GrenadeAbility', overdriveUuid],
+        rounds: const [
+          Round(
+            number: 0,
+            winningTeam: 'Red',
+            winningSide: Side.attacker,
+            end: RoundEnd.elimination,
+            kills: [
+              Kill(ms: 100, killer: 0, victim: 1, item: 0, kind: KillKind.ability),
+              Kill(ms: 200, killer: 0, victim: 1, item: 0, kind: KillKind.ability),
+              Kill(ms: 300, killer: 0, victim: 1, item: 1, kind: KillKind.ability),
+              Kill(ms: 400, killer: 1, victim: 0, item: 2, kind: KillKind.weapon),
+            ],
+            stats: [],
+          ),
+        ],
+      );
+
+      final jettRows = weaponKillsOf(jettMatch, 0, richCatalog);
+      expect(
+        jettRows.map((w) => (w.kind, w.name, w.kills, w.icon)).toList(),
+        [
+          (WeaponGroupKind.abilities, 'Blade Storm', 2, richCatalog.agents[jettId]!.icon),
+          (WeaponGroupKind.abilities, 'Cloudburst', 1, richCatalog.agents[jettId]!.icon),
+        ],
+      );
+      final neonRows = weaponKillsOf(jettMatch, 1, richCatalog);
+      expect(
+        neonRows.map((w) => (w.kind, w.name, w.kills, w.icon)).toList(),
+        [
+          (WeaponGroupKind.abilities, 'Overdrive', 1, 'https://example.test/neon.png'),
+        ],
+      );
+    });
+  });
+
+  group('killLabel', () {
+    test('labels catalog weapons, ability slots including GrenadeAbility, the 3 ability UUIDs, fallbacks, and null catalog', () {
+      const chamberId = '22697a3d-45bf-8dd7-4fec-84a9e28c69d7';
+      const neonId = 'bb2a4828-46eb-8cd1-e765-15848195d751';
+      const jettId = 'add6443a-41bd-e414-f6ad-e58d267f4e95';
+      const reynaId = 'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc';
+
+      final richCatalog = _withAgents(catalog, {
+        chamberId: const Agent(
+          id: chamberId,
+          name: 'Chamber',
+          icon: null,
+          abilities: {'Ability1': 'Headhunter', 'Ultimate': 'Tour De Force'},
+        ),
+        neonId: const Agent(
+          id: neonId,
+          name: 'Neon',
+          icon: null,
+          abilities: {'Ultimate': 'Overdrive'},
+        ),
+      });
+
+      final vandal = richCatalog.weapons.values.singleWhere((w) => w.name == 'Vandal');
+      final detail = MatchDetail(
+        matchId: 'labels',
+        mapId: '/Game/Maps/Ascent/Ascent',
+        queueId: 'competitive',
+        start: DateTime.utc(2026, 12, 2),
+        durationMs: 60000,
+        completionState: 'Completed',
+        players: [
+          _stubPlayer('jett', 'Red', agentId: jettId),
+          _stubPlayer('reyna', 'Red', agentId: reynaId),
+          _stubPlayer('chamber', 'Blue', agentId: chamberId),
+          _stubPlayer('neon', 'Blue', agentId: neonId),
+        ],
+        teams: const [
+          TeamResult(teamId: 'Red', won: true, roundsWon: 1, numPoints: 1),
+          TeamResult(teamId: 'Blue', won: false, roundsWon: 0, numPoints: 0),
+        ],
+        items: [
+          vandal.id.value.toUpperCase(), // 0: uppercase weapon UUID
+          '00000000-0000-0000-0000-000000000000', // 1: unknown weapon UUID
+          'Ability1', // 2
+          'Ability2', // 3
+          'GrenadeAbility', // 4
+          'Ultimate', // 5
+          '856D9A7E-4B06-DC37-15DC-9D809C37CB90', // 6: Headhunter (uppercase)
+          '39099fb5-4293-def4-1e09-2e9080ce7456', // 7: Tour De Force
+          '95336ae4-45d4-1032-cfaf-6bad01910607', // 8: Overdrive
+          'UnknownSlot', // 9
+        ],
+        rounds: const [],
+      );
+
+      // Weapon
+      expect(killLabel(const Kill(ms: 1, killer: 0, victim: 2, item: 0, kind: KillKind.weapon), detail, richCatalog), 'Vandal');
+      // Ability slots including GrenadeAbility
+      expect(killLabel(const Kill(ms: 2, killer: 1, victim: 2, item: 2, kind: KillKind.ability), detail, richCatalog), 'Devour');
+      expect(killLabel(const Kill(ms: 3, killer: 1, victim: 2, item: 3, kind: KillKind.ability), detail, richCatalog), 'Dismiss');
+      expect(killLabel(const Kill(ms: 4, killer: 1, victim: 2, item: 4, kind: KillKind.ability), detail, richCatalog), 'Leer');
+      expect(killLabel(const Kill(ms: 5, killer: 0, victim: 2, item: 5, kind: KillKind.ability), detail, richCatalog), 'Blade Storm');
+      // 3 ability-weapon UUIDs (case-insensitive)
+      expect(killLabel(const Kill(ms: 6, killer: 2, victim: 0, item: 6, kind: KillKind.weapon), detail, richCatalog), 'Headhunter');
+      expect(killLabel(const Kill(ms: 7, killer: 2, victim: 0, item: 7, kind: KillKind.weapon), detail, richCatalog), 'Tour De Force');
+      expect(killLabel(const Kill(ms: 8, killer: 3, victim: 0, item: 8, kind: KillKind.weapon), detail, richCatalog), 'Overdrive');
+      // Unknown fallbacks
+      expect(killLabel(const Kill(ms: 9, killer: 0, victim: 2, item: 1, kind: KillKind.weapon), detail, richCatalog), 'Weapon');
+      expect(killLabel(const Kill(ms: 10, killer: 0, victim: 2, item: 9, kind: KillKind.ability), detail, richCatalog), 'Ability');
+      expect(killLabel(const Kill(ms: 11, killer: 0, victim: 2, kind: KillKind.ability), detail, richCatalog), 'Ability');
+      expect(killLabel(const Kill(ms: 12, killer: 0, victim: 2, kind: KillKind.bomb), detail, richCatalog), 'Spike');
+      expect(killLabel(const Kill(ms: 13, killer: 0, victim: 2, kind: KillKind.melee), detail, richCatalog), 'Melee');
+      expect(killLabel(const Kill(ms: 14, killer: 0, victim: 2, kind: KillKind.fall), detail, richCatalog), 'Fall');
+      expect(killLabel(const Kill(ms: 15, killer: 0, victim: 2, kind: KillKind.other), detail, richCatalog), 'Other');
+      // Null catalog
+      expect(killLabel(const Kill(ms: 16, killer: 0, victim: 2, item: 0, kind: KillKind.weapon), detail, null), 'Weapon');
+      expect(killLabel(const Kill(ms: 17, killer: 0, victim: 2, item: 5, kind: KillKind.ability), detail, null), 'Ability');
+      expect(killLabel(const Kill(ms: 18, killer: 2, victim: 0, item: 6, kind: KillKind.weapon), detail, null), 'Ability');
+      expect(killLabel(const Kill(ms: 19, killer: 0, victim: 2, kind: KillKind.bomb), detail, null), 'Spike');
     });
   });
 

@@ -745,3 +745,58 @@ Map<String, StatsSummary> groupBy(Iterable<MatchLine> lines, String Function(Mat
   }
   return {for (final e in groups.entries) e.key: StatsSummary.of(e.value)};
 }
+
+/// Aggregated placement and frag metrics for Deathmatch matches.
+final class DeathmatchSummary {
+  const DeathmatchSummary({
+    required this.matches,
+    required this.placedMatches,
+    required this.avgPlacement,
+    required this.bestPlacement,
+    required this.top3,
+    required this.kills,
+    required this.deaths,
+    required this.killsPerMatch,
+  });
+
+  final int matches;
+  final int placedMatches;
+  final double? avgPlacement;
+  final int? bestPlacement;
+  final int top3;
+  final int kills;
+  final int deaths;
+  final double killsPerMatch;
+
+  double get kd => kills / math.max(1, deaths);
+
+  factory DeathmatchSummary.of(Iterable<MatchLine> lines) {
+    var matches = 0, placedMatches = 0, placementSum = 0, top3 = 0;
+    var kills = 0, deaths = 0;
+    int? bestPlacement;
+
+    for (final l in lines) {
+      matches++;
+      kills += l.kills;
+      deaths += l.deaths;
+      final p = l.placement;
+      if (p != null) {
+        placedMatches++;
+        placementSum += p;
+        if (bestPlacement == null || p < bestPlacement) bestPlacement = p;
+        if (p <= 3) top3++;
+      }
+    }
+
+    return DeathmatchSummary(
+      matches: matches,
+      placedMatches: placedMatches,
+      avgPlacement: placedMatches == 0 ? null : placementSum / placedMatches,
+      bestPlacement: bestPlacement,
+      top3: top3,
+      kills: kills,
+      deaths: deaths,
+      killsPerMatch: matches == 0 ? 0 : kills / matches,
+    );
+  }
+}
