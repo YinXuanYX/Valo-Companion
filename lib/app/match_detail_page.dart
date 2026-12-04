@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -45,7 +46,44 @@ class MatchDetailPage extends ConsumerStatefulWidget {
 }
 
 class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
+  static const double _shortHeightThreshold = 480.0;
+
   int _tabIndex = 0;
+  final ScrollController _detailScroll = ScrollController();
+  final GlobalKey _twoTeamHeaderKey = GlobalKey();
+
+  @override
+  void dispose() {
+    _detailScroll.dispose();
+    super.dispose();
+  }
+
+  void _selectShortTab(int i) {
+    if (_tabIndex == i) return;
+    final headerBox = _twoTeamHeaderKey.currentContext?.findRenderObject();
+    if (_detailScroll.hasClients && headerBox is RenderBox && headerBox.hasSize) {
+      final headerHeight = headerBox.size.height;
+      if (_detailScroll.offset > headerHeight) {
+        _detailScroll.jumpTo(headerHeight);
+      }
+    }
+    setState(() => _tabIndex = i);
+  }
+
+  Widget _maybeScrollable({required bool isShort, required Widget child}) {
+    if (!isShort) return child;
+    return CustomScrollView(
+      slivers: [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,27 +105,42 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: switch (detailAsync) {
-        AsyncLoading() => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
-        AsyncError(:final error) => EmptyState(
-            icon: Icons.error_outline,
-            title: 'FAILED TO LOAD MATCH',
-            message: describeError(error),
-            action: FilledButton(
-              onPressed: () => ref.invalidate(matchDetailProvider(widget.matchId)),
-              child: const Text('RETRY'),
-            ),
-          ),
-        AsyncData(:final value) => switch (value) {
-            DetailLoaded(:final detail) when detail.isTwoTeam => _buildTwoTeam(context, detail, catalog, account),
-            DetailLoaded(:final detail) => _buildNonTwoTeam(context, detail, catalog, account),
-            DetailGone(:final line) => _buildGone(context, line ?? widget.line, catalog),
-          },
-      },
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isShort = constraints.maxHeight < _shortHeightThreshold;
+          return switch (detailAsync) {
+            AsyncLoading() => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
+            AsyncError(:final error) => _maybeScrollable(
+                isShort: isShort,
+                child: EmptyState(
+                  icon: Icons.error_outline,
+                  title: 'FAILED TO LOAD MATCH',
+                  message: describeError(error),
+                  action: FilledButton(
+                    onPressed: () => ref.invalidate(matchDetailProvider(widget.matchId)),
+                    child: const Text('RETRY'),
+                  ),
+                ),
+              ),
+            AsyncData(:final value) => switch (value) {
+                DetailLoaded(:final detail) when detail.isTwoTeam =>
+                  _buildTwoTeam(context, detail, catalog, account, isShort: isShort),
+                DetailLoaded(:final detail) => _buildNonTwoTeam(context, detail, catalog, account),
+                DetailGone(:final line) => _buildGone(context, line ?? widget.line, catalog, isShort: isShort),
+              },
+          };
+        },
+      ),
     );
   }
 
-  Widget _buildTwoTeam(BuildContext context, MatchDetail detail, Catalog? catalog, Account? account) {
+  Widget _buildTwoTeam(
+    BuildContext context,
+    MatchDetail detail,
+    Catalog? catalog,
+    Account? account, {
+    required bool isShort,
+  }) {
     final myIndex = account == null ? null : detail.indexOf(account.puuid.value);
     final yourTeamId = myIndex != null ? detail.players[myIndex].teamId : detail.teams.first.teamId;
     final myTeam = detail.teams.firstWhere((t) => t.teamId == yourTeamId, orElse: () => detail.teams.first);
@@ -123,25 +176,48 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
       ),
     ];
     final selectedTab = _tabIndex.clamp(0, tabs.length - 1);
+    final header = _TwoTeamHeader(
+      detail: detail,
+      myTeam: myTeam,
+      enemyTeam: enemyTeam,
+      outcome: outcome,
+      sides: sides,
+      catalog: catalog,
+    );
+    final tabLabels = [for (final (label, _) in tabs) label];
 
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        _TwoTeamHeader(
-          detail: detail,
-          myTeam: myTeam,
-          enemyTeam: enemyTeam,
-          outcome: outcome,
-          sides: sides,
-          catalog: catalog,
+    if (!isShort) {
+      return ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          header,
+          if (tabs.length > 1)
+            _DetailTabBar(
+              labels: tabLabels,
+              selected: selectedTab,
+              onSelect: (i) => setState(() => _tabIndex = i),
+            ),
+          tabs[selectedTab].$2,
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      controller: _detailScroll,
+      slivers: [
+        SliverToBoxAdapter(
+          child: KeyedSubtree(key: _twoTeamHeaderKey, child: header),
         ),
         if (tabs.length > 1)
-          _DetailTabBar(
-            labels: [for (final (label, _) in tabs) label],
-            selected: selectedTab,
-            onSelect: (i) => setState(() => _tabIndex = i),
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _DetailTabBarDelegate(
+              labels: tabLabels,
+              selected: selectedTab,
+              onSelect: _selectShortTab,
+            ),
           ),
-        tabs[selectedTab].$2,
+        SliverToBoxAdapter(child: tabs[selectedTab].$2),
       ],
     );
   }
@@ -258,13 +334,16 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
     );
   }
 
-  Widget _buildGone(BuildContext context, MatchLine? line, Catalog? catalog) {
+  Widget _buildGone(BuildContext context, MatchLine? line, Catalog? catalog, {required bool isShort}) {
     const goneMessage = 'Riot no longer keeps the full details of this match.';
     if (line == null) {
-      return const EmptyState(
-        icon: Icons.history_toggle_off,
-        title: 'MATCH UNAVAILABLE',
-        message: goneMessage,
+      return _maybeScrollable(
+        isShort: isShort,
+        child: const EmptyState(
+          icon: Icons.history_toggle_off,
+          title: 'MATCH UNAVAILABLE',
+          message: goneMessage,
+        ),
       );
     }
 
@@ -662,12 +741,42 @@ class _TwoTeamHeader extends StatelessWidget {
   }
 }
 
+class _DetailTabBarDelegate extends SliverPersistentHeaderDelegate {
+  const _DetailTabBarDelegate({
+    required this.labels,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  double get minExtent => _DetailTabBar.height;
+
+  @override
+  double get maxExtent => _DetailTabBar.height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      _DetailTabBar(labels: labels, selected: selected, onSelect: onSelect);
+
+  @override
+  bool shouldRebuild(_DetailTabBarDelegate oldDelegate) =>
+      oldDelegate.selected != selected ||
+      !listEquals(oldDelegate.labels, labels) ||
+      oldDelegate.onSelect != onSelect;
+}
+
 class _DetailTabBar extends StatelessWidget {
   const _DetailTabBar({
     required this.labels,
     required this.selected,
     required this.onSelect,
   });
+
+  static const double height = 39.0;
 
   final List<String> labels;
   final int selected;

@@ -68,6 +68,11 @@ class _CareerBody extends ConsumerStatefulWidget {
 }
 
 class _CareerBodyState extends ConsumerState<_CareerBody> {
+  // Phone landscape (853x394 dp minus shell chrome) and split-screen panes sit well under 480 dp,
+  // while portrait phones (even 360x640 minus shell chrome) stay above it with pinned headers.
+  static const double _shortHeightThreshold = 480.0;
+
+  final GlobalKey _filterBarKey = GlobalKey();
   StatsQueue? _selectedQueue;
   StatsRange? _selectedRange;
   StatsQuery? _pendingPruneQuery;
@@ -99,6 +104,60 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     }
   }
 
+  Widget _refreshable(BuildContext context, StatsQuery query, Widget child) => RefreshIndicator(
+        color: Palette.red,
+        backgroundColor: Palette.panelHigh,
+        onRefresh: () => _refresh(context, query),
+        child: child,
+      );
+
+  Widget _viewToggle(CareerView viewMode) => _ViewToggle(
+        selected: viewMode,
+        onSelect: (v) => ref.read(careerViewProvider.notifier).select(v),
+      );
+
+  Widget _loadingIndicator() => const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(strokeWidth: 3),
+            SizedBox(height: 12),
+            Text('Loading matches…', style: TextStyle(fontFamily: body, color: Palette.muted)),
+          ],
+        ),
+      );
+
+  EmptyState _loadErrorState(Object error) => EmptyState(
+        icon: Icons.error_outline,
+        title: 'FAILED TO LOAD STATS',
+        message: describeError(error),
+      );
+
+  EmptyState _noSavedMatchesState(StatsQuery query) => EmptyState(
+        icon: Icons.bar_chart,
+        title: 'NO MATCHES FOUND',
+        message: 'No ${query.queue.label} matches in this range. Riot only lists about the last 30 days of '
+            'matches. The app keeps every match it loads, so older acts fill in if you open it at least monthly.',
+      );
+
+  EmptyState _noFilteredMatchesState() => EmptyState(
+        icon: Icons.search_off,
+        title: 'NO MATCHES',
+        message: 'No saved matches fit these filters.',
+        action: FilledButton(
+          onPressed: () => ref.read(careerFilterProvider.notifier).clear(),
+          child: const Text('CLEAR FILTERS'),
+        ),
+      );
+
+  Widget _progressLine(BuildContext context, StatsView view, {EdgeInsetsGeometry padding = EdgeInsets.zero}) => Padding(
+        padding: padding,
+        child: Text(
+          'Loading ${view.loaded} / ${view.total} matches',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Palette.muted),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider).value;
@@ -128,47 +187,37 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
       });
     }
 
-    return Column(
-      children: [
-        _buildFilterBar(context, catalog, queue, range, now),
-        _ViewToggle(
-          selected: viewMode,
-          onSelect: (v) => ref.read(careerViewProvider.notifier).select(v),
-        ),
-        Expanded(
-          child: switch (statsAsync) {
-            AsyncLoading(:final value) when value == null => const Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(strokeWidth: 3),
-                    SizedBox(height: 12),
-                    Text('Loading matches…', style: TextStyle(fontFamily: body, color: Palette.muted)),
-                  ],
-                ),
-              ),
-            AsyncError(:final error, :final value) when value == null => RefreshIndicator(
-                color: Palette.red,
-                backgroundColor: Palette.panelHigh,
-                onRefresh: () => _refresh(context, query),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(24),
-                  children: [
-                    const SizedBox(height: 60),
-                    EmptyState(
-                      icon: Icons.error_outline,
-                      title: 'FAILED TO LOAD STATS',
-                      message: describeError(error),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight < _shortHeightThreshold) {
+          return _buildShortBody(context, catalog, queue, range, now, query, statsAsync, viewMode);
+        }
+        return Column(
+          children: [
+            _buildFilterBar(context, catalog, queue, range, now),
+            _viewToggle(viewMode),
+            Expanded(
+              child: switch (statsAsync) {
+                AsyncLoading(:final value) when value == null => _loadingIndicator(),
+                AsyncError(:final error, :final value) when value == null => _refreshable(
+                    context,
+                    query,
+                    ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                        const SizedBox(height: 60),
+                        _loadErrorState(error),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            _ when statsAsync.value != null => _buildContent(context, query, statsAsync.value!, catalog, viewMode),
-            _ => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
-          },
-        ),
-      ],
+                  ),
+                _ when statsAsync.value != null => _buildContent(context, query, statsAsync.value!, catalog, viewMode),
+                _ => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -287,24 +336,170 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     );
   }
 
+  Widget _buildShortBody(
+    BuildContext context,
+    Catalog catalog,
+    StatsQueue queue,
+    StatsRange range,
+    DateTime now,
+    StatsQuery query,
+    AsyncValue<StatsView?> statsAsync,
+    CareerView viewMode,
+  ) {
+    final headerSlivers = <Widget>[
+      SliverToBoxAdapter(child: _buildFilterBar(context, catalog, queue, range, now)),
+      SliverToBoxAdapter(child: _viewToggle(viewMode)),
+    ];
+
+    return switch (statsAsync) {
+      AsyncLoading(:final value) when value == null => CustomScrollView(
+          slivers: [
+            ...headerSlivers,
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: _loadingIndicator(),
+              ),
+            ),
+          ],
+        ),
+      AsyncError(:final error, :final value) when value == null => _refreshable(
+          context,
+          query,
+          CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              ...headerSlivers,
+              SliverPadding(
+                padding: const EdgeInsets.all(24),
+                sliver: SliverToBoxAdapter(child: _loadErrorState(error)),
+              ),
+            ],
+          ),
+        ),
+      _ when statsAsync.value != null => _refreshable(
+          context,
+          query,
+          CustomScrollView(
+            key: ValueKey(viewMode),
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              ...headerSlivers,
+              ..._buildShortContentSlivers(context, query, statsAsync.value!, catalog, viewMode),
+            ],
+          ),
+        ),
+      _ => CustomScrollView(
+          slivers: [
+            ...headerSlivers,
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 3)),
+            ),
+          ],
+        ),
+    };
+  }
+
+  List<Widget> _buildShortContentSlivers(
+    BuildContext context,
+    StatsQuery query,
+    StatsView view,
+    Catalog catalog,
+    CareerView mode,
+  ) {
+    if (view.lines.isEmpty) {
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.all(24),
+          sliver: SliverList.list(
+            children: [
+              if (view.error != null) _buildPartialErrorBanner(context, view),
+              _noSavedMatchesState(query),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    return switch (mode) {
+      CareerView.matches => _buildShortMatchesSlivers(context, query, view, catalog),
+      CareerView.stats => [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+            sliver: SliverList.list(children: _statsItems(context, query, view, catalog)),
+          ),
+        ],
+    };
+  }
+
+  List<Widget> _buildShortMatchesSlivers(
+    BuildContext context,
+    StatsQuery query,
+    StatsView view,
+    Catalog catalog,
+  ) {
+    final filter = ref.watch(careerFilterProvider);
+    final filtered = filterMatches(view.lines, filter, catalog);
+    final hasBanner = view.error != null;
+    final hasProgress = view.loaded < view.total;
+
+    return [
+      SliverToBoxAdapter(
+        child: MatchFilterBar(
+          key: _filterBarKey,
+          lines: view.lines,
+          catalog: catalog,
+          queue: query.queue,
+        ),
+      ),
+      if (hasBanner)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _buildPartialErrorBanner(context, view),
+          ),
+        ),
+      if (hasProgress)
+        SliverToBoxAdapter(
+          child: _progressLine(
+            context,
+            view,
+            padding: EdgeInsets.fromLTRB(16, hasBanner ? 0 : 8, 16, 12),
+          ),
+        ),
+      if (filtered.isEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          sliver: SliverToBoxAdapter(child: _noFilteredMatchesState()),
+        )
+      else
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
+          sliver: SliverFixedExtentList(
+            itemExtent: MatchCard.extent,
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => MatchCard(line: filtered[index], catalog: catalog),
+              childCount: filtered.length,
+            ),
+          ),
+        ),
+    ];
+  }
+
   Widget _buildContent(BuildContext context, StatsQuery query, StatsView view, Catalog catalog, CareerView mode) {
     if (view.lines.isEmpty) {
-      return RefreshIndicator(
-        color: Palette.red,
-        backgroundColor: Palette.panelHigh,
-        onRefresh: () => _refresh(context, query),
-        child: ListView(
+      return _refreshable(
+        context,
+        query,
+        ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
             if (view.error != null) _buildPartialErrorBanner(context, view),
             const SizedBox(height: 60),
-            EmptyState(
-              icon: Icons.bar_chart,
-              title: 'NO MATCHES FOUND',
-              message: 'No ${query.queue.label} matches in this range. Riot only lists about the last 30 days of '
-                  'matches. The app keeps every match it loads, so older acts fill in if you open it at least monthly.',
-            ),
+            _noSavedMatchesState(query),
           ],
         ),
       );
@@ -317,7 +512,6 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   }
 
   Widget _buildMatchesBody(BuildContext context, StatsQuery query, StatsView view, Catalog catalog) {
-    final t = Theme.of(context).textTheme;
     final filter = ref.watch(careerFilterProvider);
     final filtered = filterMatches(view.lines, filter, catalog);
     final hasBanner = view.error != null;
@@ -326,36 +520,20 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
 
     return Column(
       children: [
-        MatchFilterBar(lines: view.lines, catalog: catalog, queue: query.queue),
+        MatchFilterBar(key: _filterBarKey, lines: view.lines, catalog: catalog, queue: query.queue),
         Expanded(
-          child: RefreshIndicator(
-            color: Palette.red,
-            backgroundColor: Palette.panelHigh,
-            onRefresh: () => _refresh(context, query),
-            child: filtered.isEmpty
+          child: _refreshable(
+            context,
+            query,
+            filtered.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(24),
                     children: [
                       if (hasBanner) _buildPartialErrorBanner(context, view),
-                      if (hasProgress)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'Loading ${view.loaded} / ${view.total} matches',
-                            style: t.bodySmall?.copyWith(color: Palette.muted),
-                          ),
-                        ),
+                      if (hasProgress) _progressLine(context, view, padding: const EdgeInsets.only(bottom: 12)),
                       const SizedBox(height: 36),
-                      EmptyState(
-                        icon: Icons.search_off,
-                        title: 'NO MATCHES',
-                        message: 'No saved matches fit these filters.',
-                        action: FilledButton(
-                          onPressed: () => ref.read(careerFilterProvider.notifier).clear(),
-                          child: const Text('CLEAR FILTERS'),
-                        ),
-                      ),
+                      _noFilteredMatchesState(),
                     ],
                   )
                 : ListView.builder(
@@ -376,13 +554,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                       }
                       if (hasProgress) {
                         if (index == cursor) {
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                            child: Text(
-                              'Loading ${view.loaded} / ${view.total} matches',
-                              style: t.bodySmall?.copyWith(color: Palette.muted),
-                            ),
-                          );
+                          return _progressLine(context, view, padding: const EdgeInsets.fromLTRB(16, 0, 16, 12));
                         }
                         cursor++;
                       }
@@ -396,43 +568,41 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
   }
 
   Widget _buildStatsBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
+    return _refreshable(
+      context,
+      query,
+      ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: _statsItems(context, query, view, catalog),
+      ),
+    );
+  }
+
+  List<Widget> _statsItems(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
     final isDeathmatch = query.queue == StatsQueue.deathmatch;
     final summary = isDeathmatch ? null : StatsSummary.of(view.lines);
     final dmSummary = isDeathmatch ? DeathmatchSummary.of(view.lines) : null;
-    final t = Theme.of(context).textTheme;
 
-    return RefreshIndicator(
-      color: Palette.red,
-      backgroundColor: Palette.panelHigh,
-      onRefresh: () => _refresh(context, query),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-        children: [
-          if (view.error != null) _buildPartialErrorBanner(context, view),
-          if (view.loaded < view.total) ...[
-            Text('Loading ${view.loaded} / ${view.total} matches',
-                style: t.bodySmall?.copyWith(color: Palette.muted)),
-            const SizedBox(height: 12),
-          ],
-          if (dmSummary != null) ...[
-            _buildDeathmatchSummary(context, dmSummary),
-            const SizedBox(height: 16),
-            _buildDeathmatchTrendSection(context, view.lines),
-          ] else if (summary != null) ...[
-            _buildRadarSection(context, summary, view.lines.length),
-            const SizedBox(height: 16),
-            _buildStatGrid(context, summary),
-            const SizedBox(height: 16),
-            _buildTrendSection(context, view.lines),
-          ],
-          const SizedBox(height: 16),
-          _buildAgentBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
-          const SizedBox(height: 16),
-          _buildMapBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
-        ],
-      ),
-    );
+    return [
+      if (view.error != null) _buildPartialErrorBanner(context, view),
+      if (view.loaded < view.total) _progressLine(context, view, padding: const EdgeInsets.only(bottom: 12)),
+      if (dmSummary != null) ...[
+        _buildDeathmatchSummary(context, dmSummary),
+        const SizedBox(height: 16),
+        _buildDeathmatchTrendSection(context, view.lines),
+      ] else if (summary != null) ...[
+        _buildRadarSection(context, summary, view.lines.length),
+        const SizedBox(height: 16),
+        _buildStatGrid(context, summary),
+        const SizedBox(height: 16),
+        _buildTrendSection(context, view.lines),
+      ],
+      const SizedBox(height: 16),
+      _buildAgentBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
+      const SizedBox(height: 16),
+      _buildMapBreakdown(context, view.lines, catalog, deathmatch: isDeathmatch),
+    ];
   }
 
   Widget _buildDeathmatchSummary(BuildContext context, DeathmatchSummary dm) {
