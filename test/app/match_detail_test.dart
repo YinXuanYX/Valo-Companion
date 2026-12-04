@@ -9,6 +9,8 @@ import 'package:valo_companion/app/images.dart';
 import 'package:valo_companion/app/labels.dart';
 import 'package:valo_companion/app/match_card.dart';
 import 'package:valo_companion/app/match_detail_page.dart';
+import 'package:valo_companion/app/match_performance.dart';
+import 'package:valo_companion/app/match_rounds.dart';
 import 'package:valo_companion/app/match_scoreboard.dart';
 import 'package:valo_companion/app/theme.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
@@ -475,5 +477,98 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Riot no longer keeps the full details of this match.'), findsOneWidget);
+  });
+
+  group('landscape / short layout', () {
+    testWidgets('at 853x394 landscape, two-team collapses header, pins tab bar, and scrolls tab content without overflow',
+        (tester) async {
+      tester.view.physicalSize = const Size(853, 394);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrapDetail(
+        matchId: regulation.matchId,
+        loader: (_) async => DetailLoaded(regulation),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final tabBarDyInitial = tester.getTopLeft(find.text('SCOREBOARD')).dy;
+      final appBarBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+      expect(tabBarDyInitial, greaterThan(appBarBottom + 80));
+
+      // Scroll past the banner header: header collapses away, tab bar pins under AppBar, scoreboard gets the screen.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -220));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      expect(find.text('11 – 13'), findsNothing);
+      final tabBarDyPinned = tester.getTopLeft(find.text('SCOREBOARD')).dy;
+      expect(tabBarDyPinned, closeTo(appBarBottom + 10, 12));
+      expect(find.byType(MatchScoreboard), findsOneWidget);
+      expect(find.byKey(const ValueKey('scoreboard-row-0')).hitTestable(), findsOneWidget);
+
+      // Switching tabs while collapsed keeps the tab bar pinned and shows the new tab from its top.
+      await tester.tap(find.text('ROUNDS'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(MatchRounds), findsOneWidget);
+      expect(find.text('1ST HALF').hitTestable(), findsOneWidget);
+      expect(find.text('ROUND 1 · WON · Elimination').hitTestable(), findsOneWidget);
+
+      await tester.tap(find.text('PERFORMANCE'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(MatchPerformance), findsOneWidget);
+      expect(find.text('HEAD TO HEAD').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('at 853x394 landscape, Deathmatch renders and scrolls with no overflow', (tester) async {
+      tester.view.physicalSize = const Size(853, 394);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(wrapDetail(
+        matchId: deathmatch.matchId,
+        loader: (_) async => DetailLoaded(deathmatch),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('STANDINGS'),
+        150,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('STANDINGS').hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('standings-row-0')).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('at 853x394 landscape, expired-match summary renders and scrolls with no overflow', (tester) async {
+      tester.view.physicalSize = const Size(853, 394);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final raw = _loadFixture('match_details_regulation.json');
+      final line = parseMatch(raw, 'puuid-1')!.withDetail(regulation, 'puuid-1');
+      await tester.pumpWidget(wrapDetail(
+        matchId: '${line.matchId}-gone',
+        line: line,
+        loader: (_) async => DetailGone(line),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('Riot no longer keeps the full details of this match.'),
+        150,
+        scrollable: find.byType(Scrollable),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Riot no longer keeps the full details of this match.').hitTestable(), findsOneWidget);
+    });
   });
 }
