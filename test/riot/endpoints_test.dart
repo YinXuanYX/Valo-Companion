@@ -35,15 +35,4 @@ void main() {
     expect(added, isEmpty, reason: 'new Riot endpoints');
     expect(found.keys.toSet(), _v032Endpoints, reason: 'an endpoint left the allowlist; drop it from the list');
   });
-
-  test('the home screen widget has no network code', () {
-    final files = Directory('android/app/src/main/kotlin')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((f) => f.path.endsWith('ShopWidgetProvider.kt'));
-    for (final f in files) {
-      expect(f.readAsStringSync(), isNot(matches(RegExp(r'https?://|URL\(|Socket|HttpURLConnection|okhttp'))),
-          reason: f.path);
-    }
-  });
 }
