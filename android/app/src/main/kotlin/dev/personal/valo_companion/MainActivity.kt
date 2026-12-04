@@ -2,8 +2,6 @@ package dev.personal.valo_companion
 
 import android.Manifest
 import android.app.NotificationManager
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,13 +20,6 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingPermission: MethodChannel.Result? = null
-    private var platformChannel: MethodChannel? = null
-
-    /** The home screen widget reopens the running app on the Shop tab. A cold start opens on Shop anyway. */
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        intent.getStringExtra("openTab")?.let { platformChannel?.invokeMethod("openTab", it) }
-    }
 
     override fun onResume() {
         super.onResume()
@@ -43,9 +34,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Values and system calls Dart can't reach without plugins (path_provider needs NDK 28).
-        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform")
-        platformChannel = channel
-        channel.setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform").setMethodCallHandler { call, result ->
             when (call.method) {
                 "filesDir" -> result.success(filesDir.absolutePath)
                 // Readable over USB with plain `adb pull` (DIAG builds save Riot payloads here).
@@ -64,33 +53,12 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
                     result.success(null)
                 }
-                "updateShopWidget" -> {
-                    ShopWidgetProvider.refreshAll(this)
-                    result.success(null)
-                }
-                "hasShopWidget" -> result.success(ShopWidgetProvider.hasWidget(this))
-                "canPinShopWidget" -> result.success(canPinShopWidget())
-                "requestPinShopWidget" -> result.success(requestPinShopWidget())
-                "manufacturer" -> result.success(Build.MANUFACTURER)
                 else -> result.notImplemented()
             }
         }
     }
 
     private fun notificationsAllowed() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-
-    private fun canPinShopWidget(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        val manager = getSystemService(AppWidgetManager::class.java) ?: return false
-        return manager.isRequestPinAppWidgetSupported
-    }
-
-    private fun requestPinShopWidget(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        val manager = getSystemService(AppWidgetManager::class.java) ?: return false
-        if (!manager.isRequestPinAppWidgetSupported) return false
-        return manager.requestPinAppWidget(ComponentName(this, ShopWidgetProvider::class.java), null, null)
-    }
 
     private fun requestNotifications(result: MethodChannel.Result) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

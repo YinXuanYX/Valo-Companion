@@ -11,16 +11,13 @@ import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
-import 'package:valo_companion/collection/alerts.dart';
 import 'package:valo_companion/collection/value.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/main.dart';
 import 'package:valo_companion/owned/model.dart';
 import 'package:valo_companion/owned/owned_controller.dart';
-import 'package:valo_companion/platform.dart';
 import 'package:valo_companion/shop/model.dart';
 import 'package:valo_companion/shop/shop_controller.dart';
-import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../support/fake_http.dart';
@@ -203,7 +200,6 @@ void main() {
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
         catalogProvider.overrideWith(() => _Catalog(catalog)),
         shopProvider.overrideWith(_NoShop.new),
-        shopWidgetRedrawProvider.overrideWithValue(() async {}),
       ],
       child: const ValoApp(),
     ));
@@ -223,111 +219,5 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('RGX 11z Pro Blade').hitTestable(), findsOneWidget);
     expect(find.text('Tap the star on any skin in Catalog to add it here.').hitTestable(), findsNothing);
-  });
-
-  testWidgets('add widget button shows only when pinning is supported and no widget is placed, and refreshes on resume',
-      (tester) async {
-    tester.view.physicalSize = const Size(360 * 3, 900 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-
-    // Hidden when pinning is unsupported.
-    await pump(tester, extra: [
-      canPinShopWidgetProvider.overrideWith((_) async => false),
-      hasShopWidgetProvider.overrideWith((_) async => false),
-    ]);
-    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
-
-    await tester.pumpWidget(const SizedBox());
-
-    // Hidden when a widget is already placed.
-    await pump(tester, extra: [
-      canPinShopWidgetProvider.overrideWith((_) async => true),
-      hasShopWidgetProvider.overrideWith((_) async => true),
-    ]);
-    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
-
-    await tester.pumpWidget(const SizedBox());
-
-    // Shown when pinning is supported and no widget is placed; tapping requests a pin; resume re-reads both.
-    var pinCalls = 0;
-    var canPinReads = 0;
-    var hasWidget = false;
-    await pump(tester, extra: [
-      canPinShopWidgetProvider.overrideWith((_) async {
-        canPinReads++;
-        return true;
-      }),
-      hasShopWidgetProvider.overrideWith((_) async => hasWidget),
-      requestPinShopWidgetProvider.overrideWithValue(() async {
-        pinCalls++;
-        return true;
-      }),
-    ]);
-    final button = find.ancestor(
-      of: find.text('ADD WIDGET TO HOME SCREEN'),
-      matching: find.bySubtype<OutlinedButton>(),
-    );
-    expect(button, findsOneWidget);
-    expect(find.byIcon(Icons.widgets_outlined), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    final readsBeforeResume = canPinReads;
-
-    await tester.tap(button);
-    await tester.pump();
-    expect(pinCalls, 1);
-
-    hasWidget = true;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    await tester.pump();
-    expect(canPinReads, greaterThan(readsBeforeResume));
-    expect(find.text('ADD WIDGET TO HOME SCREEN'), findsNothing);
-  });
-
-  testWidgets('Xiaomi widget lag caption shows only for xiaomi, redmi, or poco manufacturers', (tester) async {
-    tester.view.physicalSize = const Size(360 * 3, 900 * 3);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
-
-    const caption = "Xiaomi's home screen may only redraw this widget after it restarts.";
-
-    for (final brand in ['Xiaomi', 'Redmi', 'POCO']) {
-      await pump(tester, extra: [
-        canPinShopWidgetProvider.overrideWith((_) async => true),
-        hasShopWidgetProvider.overrideWith((_) async => false),
-        deviceManufacturerProvider.overrideWith((_) async => brand),
-      ]);
-      expect(find.text('ADD WIDGET TO HOME SCREEN'), findsOneWidget);
-      expect(find.text(caption), findsOneWidget, reason: 'expected caption for $brand');
-      expect(
-        tester.getTopLeft(find.text(caption)).dy,
-        greaterThan(tester.getBottomLeft(find.text('ADD WIDGET TO HOME SCREEN')).dy),
-      );
-      await tester.pumpWidget(const SizedBox());
-    }
-
-    for (final brand in ['Google', 'samsung', '']) {
-      await pump(tester, extra: [
-        canPinShopWidgetProvider.overrideWith((_) async => true),
-        hasShopWidgetProvider.overrideWith((_) async => false),
-        deviceManufacturerProvider.overrideWith((_) async => brand),
-      ]);
-      expect(find.text(caption), findsNothing, reason: 'unexpected caption for $brand');
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
-
-  test('deviceManufacturer reads the platform channel and falls back to empty string', () async {
-    expect(await deviceManufacturer(), '');
-
-    const channel = MethodChannel('valo/platform');
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (call) async => call.method == 'manufacturer' ? 'Xiaomi' : null);
-    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null));
-
-    expect(await deviceManufacturer(), 'Xiaomi');
   });
 }

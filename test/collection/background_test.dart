@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
@@ -15,7 +14,6 @@ import 'package:valo_companion/collection/wishlist.dart';
 import 'package:valo_companion/common/account_cache.dart';
 import 'package:valo_companion/common/json_cache.dart';
 import 'package:valo_companion/common/providers.dart';
-import 'package:valo_companion/shop/widget_snapshot.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, parse, named;
 import '../support/fake_http.dart';
@@ -39,16 +37,12 @@ void main() {
   late DateTime now;
   late List<ReauthOutcome> reauths;
   late List<(int, String, String)> notifications;
-  late int redraws;
-  late Future<void> Function() onRedraw;
 
   setUp(() {
     dir = Directory.systemTemp.createTempSync('background_test');
     now = DateTime.utc(2026, 11, 24, 0, 10);
     reauths = [];
     notifications = [];
-    redraws = 0;
-    onRedraw = () async => redraws++;
     http = FakeHttp({
       '/api/token/v1': (200, jsonEncode({'entitlements_token': 'ENT'})),
       storefrontPath: (200, storefront),
@@ -68,7 +62,6 @@ void main() {
       reauthProvider.overrideWithValue(() async =>
           reauths.isEmpty ? const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1))) : reauths.removeAt(0)),
       clockProvider.overrideWithValue(() => now),
-      shopWidgetRedrawProvider.overrideWithValue(() => onRedraw()),
     ]);
     addTearDown(c.dispose);
     return c;
@@ -93,8 +86,6 @@ void main() {
       .write(CacheEntry(owner: 'puuid-1', fetchedAt: expiresAt.subtract(const Duration(hours: 20)), expiresAt: expiresAt, data: jsonDecode(storefront)));
 
   int storefrontCalls() => http.requests.where((p) => p == storefrontPath).length;
-  Map<String, dynamic> readWidgetJson() =>
-      jsonDecode(File('${dir.path}/widget_shop.json').readAsStringSync()) as Map<String, dynamic>;
 
   test('background check off: nothing is sent, shown or saved, and no next run', () async {
     await setUpAlerts(enabled: false);
@@ -104,8 +95,6 @@ void main() {
     expect(r.nextRun, isNull);
     expect(http.requests, isEmpty);
     expect(notifications, isEmpty);
-    expect(redraws, 0);
-    expect(File('${dir.path}/widget_shop.json').existsSync(), isFalse);
     expect((await container().read(alertsProvider.future)).lastResult, 'setup');
   });
 
@@ -116,14 +105,8 @@ void main() {
     final r = await check();
     expect(r.outcome, isA<Skipped>());
     expect(r.nextRun, reset.add(const Duration(minutes: 10)));
-    expect(storefrontCalls(), 0);
-    expect(http.requests.where((p) => p.startsWith('/store/') || p.startsWith('/api/')), isEmpty);
+    expect(http.requests, isEmpty);
     expect(notifications, isEmpty);
-    expect(redraws, 1);
-    final widget = readWidgetJson();
-    expect(widget['status'], 'ok');
-    expect(widget['wishlistHit'], isTrue);
-    expect(widget['skins'], hasLength(4));
   });
 
   test('a DIAG forced run fetches past a fresh cache, once', () async {
@@ -137,7 +120,6 @@ void main() {
   test('a new rotation: one storefront request, one notification, recorded; never announced twice', () async {
     await setUpAlerts();
     await cacheShop(expiresAt: now.subtract(const Duration(minutes: 10))); // yesterday's shop
-    http.routes[Uri.parse(odin.icon!).path] = (200, 'odin-png');
 
     final r = await check();
     expect(r.outcome, isA<Checked>());
@@ -147,12 +129,6 @@ void main() {
     expect((await container().read(shopHistoryProvider.future))!.daily, hasLength(1));
     final alerts = await container().read(alertsProvider.future);
     expect((alerts.lastCheckAt, alerts.lastResult), (now, 'Altitude Odin in your shop'));
-    final widget = readWidgetJson();
-    expect(widget['status'], 'ok');
-    expect(widget['skins'], hasLength(4));
-    expect(widget['wishlistHit'], isTrue);
-    expect(File('${dir.path}/widget_thumbs/${odin.id.value}.png').readAsStringSync(), 'odin-png');
-    expect(redraws, 1);
 
     // Again in the same rotation: the cache it wrote is fresh, so nothing is sent.
     await check();
@@ -173,17 +149,11 @@ void main() {
     expect(storefrontCalls(), 0);
     expect(notifications.single.$1, sessionNotification);
     expect(notifications.single.$2, 'Riot session expired');
-    final widget = readWidgetJson();
-    expect(widget['status'], 'sessionExpired');
-    expect(widget['skins'], isEmpty);
-    expect(redraws, 1);
   });
 
-  test('enabled with notify off: fetches once, updates widget_shop.json, sends no notification, records no announced keys',
-      () async {
+  test('enabled with notify off: fetches once, sends no notification, records no announced keys', () async {
     await setUpAlerts(enabled: true, notify: false);
     await cacheShop(expiresAt: now.subtract(const Duration(minutes: 10)));
-    http.routes[Uri.parse(odin.icon!).path] = (200, 'odin-png');
 
     final r = await check();
     expect(r.outcome, isA<Checked>().having((c) => c.hits.map((h) => h.skin.id), 'hits', [odin.id]));
@@ -195,13 +165,6 @@ void main() {
     expect((alerts.lastCheckAt, alerts.lastResult), (now, 'Altitude Odin in your shop'));
     expect(alerts.notified, isEmpty);
 
-    final widget = readWidgetJson();
-    expect(widget['status'], 'ok');
-    expect(widget['wishlistHit'], isTrue);
-    expect(widget['skins'], hasLength(4));
-    expect(File('${dir.path}/widget_thumbs/${odin.id.value}.png').readAsStringSync(), 'odin-png');
-    expect(redraws, 1);
-
     // Turning notifications on later and removing the cache notifies once, because nothing was recorded earlier.
     await container().read(alertsProvider.notifier).setNotify(true);
     File('${dir.path}/${AccountCache.storefront.file}').deleteSync();
@@ -211,7 +174,7 @@ void main() {
     expect((await container().read(alertsProvider.future)).notified, hasLength(1));
   });
 
-  test('Riot wants a sign-in with notify off: writes sessionExpired snapshot, sends no notification, no next run', () async {
+  test('Riot wants a sign-in with notify off: sends no notification and no next run', () async {
     await setUpAlerts(enabled: true, notify: false);
     reauths.add(const LoginRequired());
 
@@ -221,19 +184,6 @@ void main() {
     expect(storefrontCalls(), 0);
     expect(notifications, isEmpty);
     expect((await container().read(alertsProvider.future)).lastResult, 'Riot session expired');
-    final widget = readWidgetJson();
-    expect(widget['status'], 'sessionExpired');
-    expect(widget['skins'], isEmpty);
-    expect(redraws, 1);
-  });
-
-  test('a widget redraw failure never changes the check outcome or nextRun', () async {
-    await setUpAlerts();
-    onRedraw = () async => throw PlatformException(code: 'widget-fail');
-    final r = await check();
-    expect(r.outcome, isA<Checked>());
-    expect(r.nextRun, now.add(const Duration(seconds: 55838, minutes: 10)));
-    expect(readWidgetJson()['status'], 'ok');
   });
 
   test('a 429 is not retried; the next try is after the next reset', () async {

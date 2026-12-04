@@ -18,7 +18,6 @@ import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/profile/model.dart';
 import 'package:valo_companion/profile/profile_controller.dart';
 import 'package:valo_companion/riot/wallet.dart';
-import 'package:valo_companion/shop/widget_snapshot.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -123,7 +122,6 @@ void main() {
             () async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1))),
           ),
           clearCookiesProvider.overrideWithValue(() async {}),
-          shopWidgetRedrawProvider.overrideWithValue(() async {}),
           catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
           profileProvider.overrideWith(_FakeProfileNotifier.new),
           walletProvider.overrideWith(_FakeWalletNotifier.new),

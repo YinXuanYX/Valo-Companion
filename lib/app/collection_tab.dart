@@ -48,8 +48,6 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
       ref.invalidate(alertsProvider);
       ref.invalidate(shopHistoryProvider);
       ref.invalidate(notificationsAllowedProvider);
-      ref.invalidate(hasShopWidgetProvider);
-      ref.invalidate(canPinShopWidgetProvider);
     });
   }
 
@@ -443,19 +441,6 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     }
   }
 
-  Future<void> _pinWidget() async {
-    unawaited(HapticFeedback.selectionClick());
-    final messenger = ScaffoldMessenger.of(context);
-    await ref.read(requestPinShopWidgetProvider)();
-    // Xiaomi phones drop the request silently unless "Home screen shortcuts" is allowed for the app.
-    messenger.showSnackBar(SnackBar(
-      content: const Text("Nothing appeared? Allow Home screen shortcuts in this app's Other permissions, or add the "
-          "widget from your home screen's widget list."),
-      duration: const Duration(seconds: 8),
-      action: SnackBarAction(label: 'SETTINGS', onPressed: () => openAppSettings()),
-    ));
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -464,11 +449,6 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     final notify = alerts.notify;
     final last = alerts.lastCheckAt;
     final reset = widget.resetAt;
-    final canPin = ref.watch(canPinShopWidgetProvider).value == true;
-    final hasWidget = ref.watch(hasShopWidgetProvider).value;
-    final showPinButton = canPin && hasWidget == false;
-    final manufacturer = (ref.watch(deviceManufacturerProvider).value ?? '').trim().toLowerCase();
-    final isXiaomi = manufacturer == 'xiaomi' || manufacturer == 'redmi' || manufacturer == 'poco';
     final status = [
       if (last != null)
         'Last check ${_sameDay(last) ? '' : '${dayMonth(last)} '}${clockTime(last)} · ${alerts.lastResult ?? ''}',
@@ -488,8 +468,8 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
           padding: const EdgeInsets.only(right: 8),
           child: Text(
             'Once a day, a few minutes after the shop resets, checks your shop in the background with 1 request. '
-            'It refreshes the home screen widget and can tell you when a wishlist skin is in your shop. '
-            'Off means no background requests: the widget updates when you open the app.',
+            'It saves the shop to your shop history and can tell you when a wishlist skin is in it. '
+            'Off means no background requests.',
             style: t.bodySmall,
           ),
         ),
@@ -528,31 +508,6 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
             onPressed: () => openAppSettings(),
             style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
             child: const Text('BATTERY SETTINGS'),
-          ),
-        ],
-        if (showPinButton) ...[
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _pinWidget,
-                style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10)),
-                icon: const Icon(Icons.widgets_outlined, size: 18),
-                label: const Text('ADD WIDGET TO HOME SCREEN'),
-              ),
-            ),
-          ),
-        ],
-        if (isXiaomi) ...[
-          SizedBox(height: showPinButton ? 8 : 10),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Text(
-              "Xiaomi's home screen may only redraw this widget after it restarts.",
-              style: t.bodySmall,
-            ),
           ),
         ],
       ]),
