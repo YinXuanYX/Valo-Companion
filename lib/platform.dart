@@ -23,29 +23,3 @@ Future<bool> requestNotifications() async => (await _channel.invokeMethod<bool>(
 
 /// This app's page in Android settings (notifications, battery use).
 Future<void> openAppSettings() => _channel.invokeMethod('openAppSettings');
-
-Future<bool> _invokeBool(String method) async {
-  try {
-    return (await _channel.invokeMethod<bool>(method)) ?? false;
-  } on MissingPluginException {
-    return false;
-  }
-}
-
-/// Whether at least one shop widget is currently placed on the home screen.
-Future<bool> hasShopWidget() => _invokeBool('hasShopWidget');
-
-/// Whether the current launcher supports pinning the shop widget from inside the app.
-Future<bool> canPinShopWidget() => _invokeBool('canPinShopWidget');
-
-/// Asks Android to pin the shop widget to the home screen.
-Future<bool> requestPinShopWidget() => _invokeBool('requestPinShopWidget');
-
-/// Device manufacturer from Android's `Build.MANUFACTURER`, or empty if unavailable.
-Future<String> deviceManufacturer() async {
-  try {
-    return (await _channel.invokeMethod<String>('manufacturer')) ?? '';
-  } on MissingPluginException {
-    return '';
-  }
-}
