@@ -14,6 +14,7 @@ import '../riot/wallet.dart';
 import '../shop/model.dart';
 import '../shop/shop_controller.dart';
 import '../shop/widget_snapshot.dart';
+import 'career_tab.dart';
 import 'catalog_tab.dart';
 import 'collection_tab.dart';
 import 'loadout_tab.dart';
@@ -27,6 +28,7 @@ import 'ui.dart';
 /// The top-level tabs. Order here is the order in the bottom bar.
 enum AppTab {
   shop('Shop', Icons.storefront_outlined, Icons.storefront),
+  career('Career', Icons.insights_outlined, Icons.insights),
   loadout('Loadout', Icons.backpack_outlined, Icons.backpack),
   collection('Collection', Icons.star_outline, Icons.star),
   catalog('Catalog', Icons.auto_stories_outlined, Icons.auto_stories);
@@ -36,6 +38,17 @@ enum AppTab {
   final IconData icon, selectedIcon;
 }
 
+class SelectedTabNotifier extends Notifier<AppTab> {
+  @override
+  AppTab build() => AppTab.shop;
+
+  void select(AppTab tab) {
+    if (state != tab) state = tab;
+  }
+}
+
+final selectedTabProvider = NotifierProvider<SelectedTabNotifier, AppTab>(SelectedTabNotifier.new);
+
 class Shell extends ConsumerStatefulWidget {
   const Shell({super.key});
 
@@ -44,7 +57,6 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMixin {
-  AppTab _tab = AppTab.shop;
   late final _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 280), value: 1);
   late final _curve = CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic);
   late final _slide = Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(_curve);
@@ -89,30 +101,33 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
     unawaited(missing ? notifier.resyncIfNeeded() : notifier.checkForUpdates());
   }
 
-  void _select(AppTab t) {
-    if (t == _tab) return;
-    HapticFeedback.selectionClick();
-    setState(() => _tab = t);
-    _fade.forward(from: 0);
-  }
+  void _select(AppTab t) => ref.read(selectedTabProvider.notifier).select(t);
 
   @override
   Widget build(BuildContext context) {
+    final tab = ref.watch(selectedTabProvider);
+    ref.listen(selectedTabProvider, (prev, next) {
+      if (prev != null && prev != next) {
+        HapticFeedback.selectionClick();
+        _fade.forward(from: 0);
+      }
+    });
     ref.listen(shopWidgetProvider, (_, _) {});
     return Scaffold(
       appBar: const _TopBar(),
       // IndexedStack keeps each tab's scroll position and state when switching. Every child keeps the same
       // wrapper; only the selected one is handed the moving animation, so switching never rebuilds a tab.
       body: IndexedStack(
-        index: _tab.index,
+        index: tab.index,
         children: [
           for (final t in AppTab.values)
             FadeTransition(
-              opacity: t == _tab ? _curve : kAlwaysCompleteAnimation,
+              opacity: t == tab ? _curve : kAlwaysCompleteAnimation,
               child: SlideTransition(
-                position: t == _tab ? _slide : const AlwaysStoppedAnimation(Offset.zero),
+                position: t == tab ? _slide : const AlwaysStoppedAnimation(Offset.zero),
                 child: switch (t) {
                   AppTab.shop => const ShopTab(),
+                  AppTab.career => const CareerTab(),
                   AppTab.loadout => const LoadoutTab(),
                   AppTab.collection => const CollectionTab(),
                   AppTab.catalog => const CatalogTab(),
@@ -121,7 +136,7 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
             ),
         ],
       ),
-      bottomNavigationBar: _NavBar(selected: _tab, onSelect: _select),
+      bottomNavigationBar: _NavBar(selected: tab, onSelect: _select),
     );
   }
 }
@@ -184,13 +199,19 @@ class _NavBar extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 220),
-                          style: t.labelSmall!.copyWith(
-                            color: tab == selected ? Palette.bone : Palette.muted,
-                            fontWeight: tab == selected ? FontWeight.w700 : FontWeight.w600,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 220),
+                              style: t.labelSmall!.copyWith(
+                                color: tab == selected ? Palette.bone : Palette.muted,
+                                fontWeight: tab == selected ? FontWeight.w700 : FontWeight.w600,
+                              ),
+                              child: Text(tab.label.toUpperCase(), maxLines: 1, softWrap: false),
+                            ),
                           ),
-                          child: Text(tab.label.toUpperCase()),
                         ),
                       ]),
                     ),

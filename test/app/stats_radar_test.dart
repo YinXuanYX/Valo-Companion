@@ -5,7 +5,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:valo_companion/app/career_tab.dart';
 import 'package:valo_companion/app/profile_page.dart';
+import 'package:valo_companion/app/shell.dart';
 import 'package:valo_companion/app/stats_radar.dart';
 import 'package:valo_companion/app/theme.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
@@ -16,6 +18,7 @@ import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/profile/model.dart';
 import 'package:valo_companion/profile/profile_controller.dart';
 import 'package:valo_companion/riot/wallet.dart';
+import 'package:valo_companion/shop/widget_snapshot.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -76,7 +79,7 @@ void main() {
     expect(find.byType(RadarChart), findsOneWidget);
   });
 
-  testWidgets('Profile panel renders radar, headline numbers and full breakdown button', (tester) async {
+  testWidgets('Profile panel renders radar, headline numbers and FULL BREAKDOWN opens Career stats', (tester) async {
     final line = MatchLine(
       matchId: 'm1',
       start: DateTime.utc(2026, 11, 24),
@@ -108,6 +111,7 @@ void main() {
       ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
 
     final defaultQuery = defaultStatsQuery(catalog, DateTime.now());
+    late ProviderContainer container;
 
     await tester.pumpWidget(
       ProviderScope(
@@ -115,21 +119,42 @@ void main() {
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
+          reauthProvider.overrideWithValue(
+            () async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1))),
+          ),
+          clearCookiesProvider.overrideWithValue(() async {}),
+          shopWidgetRedrawProvider.overrideWithValue(() async {}),
           catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
           profileProvider.overrideWith(_FakeProfileNotifier.new),
           walletProvider.overrideWith(_FakeWalletNotifier.new),
           statsProvider(defaultQuery).overrideWith(() => _FakeStatsNotifier(defaultQuery, statsView)),
         ],
-        child: MaterialApp(
-          theme: buildTheme(),
-          home: const ProfilePage(),
-        ),
+        child: Consumer(builder: (context, ref, _) {
+          container = ProviderScope.containerOf(context);
+          return MaterialApp(
+            theme: buildTheme(),
+            home: const Shell(),
+          );
+        }),
       ),
     );
 
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.byType(StatsRadar), findsOneWidget);
+    // Open Profile from the Shell top bar
+    await tester.tap(find.text('Player'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.byType(ProfilePage), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('FULL BREAKDOWN').hitTestable(),
+      150,
+      scrollable: find.descendant(of: find.byType(ProfilePage), matching: find.byType(Scrollable)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.descendant(of: find.byType(ProfilePage), matching: find.byType(StatsRadar)), findsOneWidget);
     expect(find.text('PLAYER STATS'), findsOneWidget);
     expect(find.text('HS%'), findsOneWidget);
     expect(find.text('K/D'), findsOneWidget);
@@ -138,12 +163,17 @@ void main() {
     expect(find.text('FULL BREAKDOWN'), findsOneWidget);
 
     // Tap Full Breakdown button
-    await tester.ensureVisible(find.text('FULL BREAKDOWN'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('FULL BREAKDOWN'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
 
-    // Verify navigating to StatsPage
-    expect(find.text('CAREER STATS'), findsOneWidget);
+    // Profile is popped, no extra route on stack, and Shell is on Career + STATS
+    expect(find.byType(ProfilePage), findsNothing);
+    expect(Navigator.of(tester.element(find.byType(Shell))).canPop(), isFalse);
+    expect(container.read(selectedTabProvider), AppTab.career);
+    expect(container.read(careerViewProvider), CareerView.stats);
+    expect(find.text('PERFORMANCE RADAR').hitTestable(), findsOneWidget);
+    expect(find.descendant(of: find.byType(CareerTab), matching: find.byType(StatsRadar)), findsOneWidget);
   });
 }

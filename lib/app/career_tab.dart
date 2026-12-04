@@ -2,91 +2,144 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../auth/auth_controller.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../stats/model.dart';
 import '../stats/stats_controller.dart';
 import 'images.dart';
+import 'match_card.dart';
 import 'riot_tab.dart';
 import 'stats_radar.dart';
+import 'shell.dart';
 import 'theme.dart';
 import 'ui.dart';
 
-enum _TrendMetric { all, acs, hsPct }
+enum CareerView { matches, stats }
 
-/// Full breakdown of player stats with queue and range filters, radar chart,
-/// stat grid, match trend line chart, and per-agent and per-map tables.
-class StatsPage extends ConsumerStatefulWidget {
-  const StatsPage({super.key});
-
+class CareerViewNotifier extends Notifier<CareerView> {
   @override
-  ConsumerState<StatsPage> createState() => _StatsPageState();
+  CareerView build() => CareerView.matches;
+
+  void select(CareerView view) {
+    if (state != view) state = view;
+  }
 }
 
-class _StatsPageState extends ConsumerState<StatsPage> {
+final careerViewProvider = NotifierProvider<CareerViewNotifier, CareerView>(CareerViewNotifier.new);
+
+enum _TrendMetric { all, acs, hsPct }
+
+/// Match history list and career stats behind shared Queue and Range filters.
+class CareerTab extends ConsumerStatefulWidget {
+  const CareerTab({super.key});
+
+  @override
+  ConsumerState<CareerTab> createState() => _CareerTabState();
+}
+
+class _CareerTabState extends ConsumerState<CareerTab> {
+  bool _opened = false;
+
+  @override
+  Widget build(BuildContext context) {
+    // The shell builds every tab at start; match history loads only once Career is opened, as it did in v0.3.2.
+    _opened = _opened || ref.watch(selectedTabProvider) == AppTab.career;
+    if (!_opened) return const SizedBox.shrink();
+    return const SignInGate(
+      what: 'career',
+      icon: Icons.insights,
+      child: _CareerBody(),
+    );
+  }
+}
+
+class _CareerBody extends ConsumerStatefulWidget {
+  const _CareerBody();
+
+  @override
+  ConsumerState<_CareerBody> createState() => _CareerBodyState();
+}
+
+class _CareerBodyState extends ConsumerState<_CareerBody> {
   StatsQueue? _selectedQueue;
   StatsRange? _selectedRange;
   _TrendMetric _trendMetric = _TrendMetric.all;
 
+  Future<void> _refresh(BuildContext context, StatsQuery query) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final wait = await ref.read(statsProvider(query).notifier).refresh();
+      if (wait != null) {
+        messenger.showSnackBar(SnackBar(content: Text('Just refreshed. Try again in ${wait.inSeconds + 1} s.')));
+      }
+    } on Object catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(describeError(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(catalogProvider).value;
-    if (catalog == null) return const Scaffold(body: Center(child: CircularProgressIndicator(strokeWidth: 3)));
-    final now = DateTime.now();
+    if (catalog == null) return const Center(child: CircularProgressIndicator(strokeWidth: 3));
+    final now = ref.watch(clockProvider)();
     final defaultQuery = defaultStatsQuery(catalog, now);
 
     final queue = _selectedQueue ?? defaultQuery.queue;
     final range = _selectedRange ?? defaultQuery.range;
     final query = StatsQuery(queue, range);
 
+    final viewMode = ref.watch(careerViewProvider);
     final statsAsync = ref.watch(statsProvider(query));
 
-    return Scaffold(
-      backgroundColor: Palette.ink,
-      appBar: AppBar(
-        backgroundColor: Palette.ink,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
+    return Column(
+      children: [
+        _buildFilterBar(context, catalog, queue, range, now),
+        _ViewToggle(
+          selected: viewMode,
+          onSelect: (v) => ref.read(careerViewProvider.notifier).select(v),
         ),
-        title: const Text('CAREER STATS', style: TextStyle(fontFamily: display, letterSpacing: 2)),
-      ),
-      body: Column(
-        children: [
-          _buildFilterBar(context, catalog, queue, range),
-          Expanded(
-            child: switch (statsAsync) {
-              AsyncLoading(:final value) when value == null => const Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircularProgressIndicator(strokeWidth: 3),
-                      SizedBox(height: 12),
-                      Text('Loading matches…', style: TextStyle(fontFamily: body, color: Palette.muted)),
-                    ],
-                  ),
+        Expanded(
+          child: switch (statsAsync) {
+            AsyncLoading(:final value) when value == null => const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(strokeWidth: 3),
+                    SizedBox(height: 12),
+                    Text('Loading matches…', style: TextStyle(fontFamily: body, color: Palette.muted)),
+                  ],
                 ),
-              AsyncError(:final error, :final value) when value == null => Center(
-                  child: EmptyState(
-                    icon: Icons.error_outline,
-                    title: 'FAILED TO LOAD STATS',
-                    message: describeError(error),
-                  ),
+              ),
+            AsyncError(:final error, :final value) when value == null => RefreshIndicator(
+                color: Palette.red,
+                backgroundColor: Palette.panelHigh,
+                onRefresh: () => _refresh(context, query),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(24),
+                  children: [
+                    const SizedBox(height: 60),
+                    EmptyState(
+                      icon: Icons.error_outline,
+                      title: 'FAILED TO LOAD STATS',
+                      message: describeError(error),
+                    ),
+                  ],
                 ),
-              _ when statsAsync.value != null => _buildStatsBody(context, query, statsAsync.value!, catalog),
-              _ => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
-            },
-          ),
-        ],
-      ),
+              ),
+            _ when statsAsync.value != null => _buildContent(context, query, statsAsync.value!, catalog, viewMode),
+            _ => const Center(child: CircularProgressIndicator(strokeWidth: 3)),
+          },
+        ),
+      ],
     );
   }
 
-  Widget _buildFilterBar(BuildContext context, Catalog? catalog, StatsQueue queue, StatsRange range) {
+  Widget _buildFilterBar(BuildContext context, Catalog? catalog, StatsQueue queue, StatsRange range, DateTime now) {
     final acts = catalog?.acts.values.toList() ?? [];
     acts.sort((a, b) => b.start.compareTo(a.start));
-    final currentActId = catalog?.actAt(DateTime.now())?.id;
+    final currentActId = catalog?.actAt(now)?.id;
 
     final rangeItems = <DropdownMenuItem<StatsRange>>[
       const DropdownMenuItem<StatsRange>(
@@ -106,17 +159,13 @@ class _StatsPageState extends ConsumerState<StatsPage> {
           )),
     ];
 
-    // Ensure range is present in items to prevent DropdownButton assertion
     final safeRange = rangeItems.any((item) => item.value == range)
         ? range
         : (rangeItems.isNotEmpty ? rangeItems.first.value : range);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: const BoxDecoration(
-        color: Palette.panel,
-        border: Border(bottom: BorderSide(color: Palette.line)),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      color: Palette.panel,
       child: Row(
         children: [
           Expanded(
@@ -196,13 +245,14 @@ class _StatsPageState extends ConsumerState<StatsPage> {
     );
   }
 
-  Widget _buildStatsBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
+  Widget _buildContent(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog, CareerView mode) {
     if (view.lines.isEmpty) {
       return RefreshIndicator(
         color: Palette.red,
         backgroundColor: Palette.panelHigh,
-        onRefresh: () => ref.read(statsProvider(query).notifier).refresh(),
+        onRefresh: () => _refresh(context, query),
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(24),
           children: [
             if (view.error != null) _buildPartialErrorBanner(context, view),
@@ -218,19 +268,71 @@ class _StatsPageState extends ConsumerState<StatsPage> {
       );
     }
 
+    return switch (mode) {
+      CareerView.matches => _buildMatchesBody(context, query, view, catalog),
+      CareerView.stats => _buildStatsBody(context, query, view, catalog),
+    };
+  }
+
+  Widget _buildMatchesBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
+    final t = Theme.of(context).textTheme;
+    final hasBanner = view.error != null;
+    final hasProgress = view.loaded < view.total;
+    final headerCount = (hasBanner ? 1 : 0) + (hasProgress ? 1 : 0);
+
+    return RefreshIndicator(
+      color: Palette.red,
+      backgroundColor: Palette.panelHigh,
+      onRefresh: () => _refresh(context, query),
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(0, 12, 0, 32),
+        itemExtent: headerCount == 0 ? MatchCard.extent : null,
+        itemCount: headerCount + view.lines.length,
+        itemBuilder: (context, index) {
+          var cursor = 0;
+          if (hasBanner) {
+            if (index == cursor) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _buildPartialErrorBanner(context, view),
+              );
+            }
+            cursor++;
+          }
+          if (hasProgress) {
+            if (index == cursor) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  'Loading ${view.loaded} / ${view.total} matches',
+                  style: t.bodySmall?.copyWith(color: Palette.muted),
+                ),
+              );
+            }
+            cursor++;
+          }
+          return MatchCard(line: view.lines[index - cursor], catalog: catalog);
+        },
+      ),
+    );
+  }
+
+  Widget _buildStatsBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
     final summary = StatsSummary.of(view.lines);
     final t = Theme.of(context).textTheme;
 
     return RefreshIndicator(
       color: Palette.red,
       backgroundColor: Palette.panelHigh,
-      onRefresh: () => ref.read(statsProvider(query).notifier).refresh(),
+      onRefresh: () => _refresh(context, query),
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
           if (view.error != null) _buildPartialErrorBanner(context, view),
           if (view.loaded < view.total) ...[
-            Text('Loaded ${view.loaded} / ${view.total} matches…',
+            Text('Loading ${view.loaded} / ${view.total} matches',
                 style: t.bodySmall?.copyWith(color: Palette.muted)),
             const SizedBox(height: 12),
           ],
@@ -514,8 +616,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             },
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             children: [
-              TableRow(
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
+              const TableRow(
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
                 children: [
                   _TableHeader('AGENT'),
                   _TableHeader('MATCHES'),
@@ -593,8 +695,8 @@ class _StatsPageState extends ConsumerState<StatsPage> {
             },
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             children: [
-              TableRow(
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
+              const TableRow(
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Palette.line))),
                 children: [
                   _TableHeader('MAP'),
                   _TableHeader('MATCHES'),
@@ -626,6 +728,67 @@ class _StatsPageState extends ConsumerState<StatsPage> {
               ],
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.selected, required this.onSelect});
+  final CareerView selected;
+  final ValueChanged<CareerView> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(String label, CareerView view) {
+      final active = selected == view;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: active,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onSelect(view),
+            child: Container(
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? Palette.panelHigh : Palette.panel,
+                border: Border(
+                  bottom: BorderSide(
+                    color: active ? Palette.red : Colors.transparent,
+                    width: 2.5,
+                  ),
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: display,
+                  fontSize: 15,
+                  letterSpacing: 1.4,
+                  color: active ? Palette.bone : Palette.muted,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: Palette.panel,
+        border: Border(
+          top: BorderSide(color: Palette.line),
+          bottom: BorderSide(color: Palette.line),
+        ),
+      ),
+      child: Row(
+        children: [
+          segment('MATCHES', CareerView.matches),
+          segment('STATS', CareerView.stats),
         ],
       ),
     );

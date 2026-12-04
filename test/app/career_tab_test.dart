@@ -5,7 +5,9 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:valo_companion/app/stats_page.dart';
+import 'package:valo_companion/app/career_tab.dart';
+import 'package:valo_companion/app/shell.dart';
+import 'package:valo_companion/app/match_card.dart';
 import 'package:valo_companion/app/stats_radar.dart';
 import 'package:valo_companion/app/theme.dart';
 import 'package:valo_companion/auth/auth_controller.dart';
@@ -28,11 +30,15 @@ class _FakeCatalogNotifier extends CatalogNotifier {
 }
 
 class _FakeStatsNotifier extends StatsController {
-  _FakeStatsNotifier(super.query, this._view);
+  _FakeStatsNotifier(super.query, this._view, {this.onRefresh});
   final StatsView _view;
+  final Future<Duration?> Function()? onRefresh;
 
   @override
   Future<StatsView?> build() async => _view;
+
+  @override
+  Future<Duration?> refresh() async => onRefresh != null ? onRefresh!() : null;
 }
 
 void main() {
@@ -65,8 +71,12 @@ void main() {
     defuses: 1,
   );
 
+  File writeAccount() => File('${dir.path}/account.json')
+    ..writeAsStringSync(
+        jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
+
   setUp(() {
-    dir = Directory.systemTemp.createTempSync('stats_page_test');
+    dir = Directory.systemTemp.createTempSync('career_tab_test');
     catalog = parse(fixtureData());
   });
 
@@ -74,16 +84,49 @@ void main() {
     deleteTempDir(dir);
   });
 
-  testWidgets('StatsPage renders filters, radar, grid, trend line chart, and breakdown tables', (tester) async {
-    final account = File('${dir.path}/account.json')
-      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
+  testWidgets('CareerTab loads nothing until the Career tab is first opened', (tester) async {
+    final account = writeAccount();
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    var builds = 0;
+    final container = ProviderContainer(overrides: [
+      dioProvider.overrideWithValue(FakeHttp({}).dio()),
+      filesDirProvider.overrideWithValue(dir.path),
+      accountFileProvider.overrideWithValue(account),
+      catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+      statsProvider(compQuery).overrideWith(() {
+        builds++;
+        return _FakeStatsNotifier(compQuery, StatsView(lines: [sampleLine], loaded: 1, total: 1));
+      }),
+    ]);
+    addTearDown(container.dispose);
 
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+    ));
+    await tester.pumpAndSettle();
+    expect(builds, 0);
+    expect(find.text('MATCHES'), findsNothing);
+
+    container.read(selectedTabProvider.notifier).select(AppTab.career);
+    await tester.pumpAndSettle();
+    expect(builds, 1);
+    expect(find.byType(MatchCard), findsOneWidget);
+
+    container.read(selectedTabProvider.notifier).select(AppTab.shop);
+    await tester.pumpAndSettle();
+    expect(find.byType(MatchCard), findsOneWidget, reason: 'stays built once opened, like the other tabs');
+  });
+
+  testWidgets('CareerTab opens on MATCHES and switches to STATS with radar, grid, trends, and breakdowns', (tester) async {
+    final account = writeAccount();
     final compQuery = defaultStatsQuery(catalog, DateTime.now());
     final compView = StatsView(lines: [sampleLine], loaded: 1, total: 1);
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -92,23 +135,31 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(),
-          home: const StatsPage(),
+          home: const Scaffold(body: CareerTab()),
         ),
       ),
     );
 
     await tester.pumpAndSettle();
 
-    expect(find.text('CAREER STATS'), findsOneWidget);
+    // Opens on MATCHES
+    expect(find.text('MATCHES'), findsOneWidget);
+    expect(find.text('STATS'), findsOneWidget);
+    expect(find.byType(MatchCard), findsOneWidget);
+    expect(find.byType(StatsRadar), findsNothing);
+
+    // Switch to STATS
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(MatchCard), findsNothing);
     expect(find.byType(StatsRadar), findsOneWidget);
     expect(find.text('SUMMARY STATS'), findsOneWidget);
 
-    // Verify stat grid entries
     expect(find.text('K / D / A'), findsOneWidget);
     expect(find.text('24/12/6'), findsOneWidget);
     expect(find.text('1W - 0L'), findsOneWidget);
 
-    // Scroll to see trends and breakdown sections
     await tester.scrollUntilVisible(find.text('MATCH TRENDS'), 200);
     expect(find.text('MATCH TRENDS'), findsOneWidget);
     expect(find.byType(LineChart), findsOneWidget);
@@ -120,19 +171,75 @@ void main() {
     expect(find.text('MAP BREAKDOWN'), findsOneWidget);
   });
 
-  testWidgets('StatsPage switches queue and loads new query data', (tester) async {
-    final account = File('${dir.path}/account.json')
-      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
-
+  testWidgets('pull-to-refresh calls refresh on MATCHES and STATS and shows cooldown snackbar', (tester) async {
+    final account = writeAccount();
     final compQuery = defaultStatsQuery(catalog, DateTime.now());
     final compView = StatsView(lines: [sampleLine], loaded: 1, total: 1);
 
-    final unratedQuery = StatsQuery(StatsQueue.unrated, compQuery.range);
-    final unratedView = const StatsView(lines: [], loaded: 0, total: 0);
+    var refreshCount = 0;
+    Duration? nextCooldown;
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
+          dioProvider.overrideWithValue(FakeHttp({}).dio()),
+          filesDirProvider.overrideWithValue(dir.path),
+          accountFileProvider.overrideWithValue(account),
+          catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+          statsProvider(compQuery).overrideWith(
+            () => _FakeStatsNotifier(
+              compQuery,
+              compView,
+              onRefresh: () async {
+                refreshCount++;
+                return nextCooldown;
+              },
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(),
+          home: const Scaffold(body: CareerTab()),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    // Pull to refresh on MATCHES
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(refreshCount, 1);
+
+    // Cooldown triggers SnackBar
+    nextCooldown = const Duration(seconds: 20);
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(refreshCount, 2);
+    expect(find.text('Just refreshed. Try again in 21 s.'), findsOneWidget);
+
+    // Pull to refresh on STATS
+    nextCooldown = null;
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+    await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(refreshCount, 3);
+  });
+
+  testWidgets('CareerTab switches queue and loads new query data', (tester) async {
+    final account = writeAccount();
+    final compQuery = defaultStatsQuery(catalog, DateTime.now());
+    final compView = StatsView(lines: [sampleLine], loaded: 1, total: 1);
+
+    final unratedQuery = StatsQuery(StatsQueue.unrated, compQuery.range);
+    const unratedView = StatsView(lines: [], loaded: 0, total: 0);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -142,37 +249,33 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(),
-          home: const StatsPage(),
+          home: const Scaffold(body: CareerTab()),
         ),
       ),
     );
 
     await tester.pumpAndSettle();
 
-    // Starts on competitive
-    expect(find.byType(StatsRadar), findsOneWidget);
+    expect(find.byType(MatchCard), findsOneWidget);
 
-    // Switch queue dropdown to UNRATED
     await tester.tap(find.text('COMPETITIVE'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('UNRATED').last);
     await tester.pumpAndSettle();
 
-    // Now unrated with empty lines shows empty state
     expect(find.text('NO MATCHES FOUND'), findsOneWidget);
   });
 
-  testWidgets('StatsPage shows partial error banner when view has error', (tester) async {
-    final account = File('${dir.path}/account.json')
-      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
-
+  testWidgets('CareerTab shows partial error banner and loading progress line', (tester) async {
+    final account = writeAccount();
     final compQuery = defaultStatsQuery(catalog, DateTime.now());
-    final partialView = StatsView(lines: [sampleLine], loaded: 1, total: 2, error: const FormatException('timeout'));
+    final partialView = StatsView(lines: [sampleLine], loaded: 1, total: 3, error: const FormatException('timeout'));
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -181,21 +284,25 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(),
-          home: const StatsPage(),
+          home: const Scaffold(body: CareerTab()),
         ),
       ),
     );
 
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Showing partial data (1/2 matches loaded)'), findsOneWidget);
+    expect(find.textContaining('Showing partial data (1/3 matches loaded)'), findsOneWidget);
+    expect(find.text('Loading 1 / 3 matches'), findsOneWidget);
+    expect(find.byType(MatchCard), findsOneWidget);
+
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Showing partial data (1/3 matches loaded)'), findsOneWidget);
     expect(find.byType(StatsRadar), findsOneWidget);
   });
 
   testWidgets('range menu lists ALL SAVED MATCHES and LAST 20 MATCHES at top, and info dialog explains saved matches', (tester) async {
-    final account = File('${dir.path}/account.json')
-      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
-
+    final account = writeAccount();
     final compQuery = defaultStatsQuery(catalog, DateTime.now());
     final allQuery = StatsQuery(compQuery.queue, const AllRange());
     final compView = StatsView(lines: [sampleLine], loaded: 1, total: 1);
@@ -204,6 +311,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -213,14 +321,13 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(),
-          home: const StatsPage(),
+          home: const Scaffold(body: CareerTab()),
         ),
       ),
     );
 
     await tester.pumpAndSettle();
 
-    // Tap the info icon to verify the dialog
     expect(find.byTooltip('About saved matches'), findsOneWidget);
     await tester.tap(find.byTooltip('About saved matches'));
     await tester.pumpAndSettle();
@@ -231,31 +338,26 @@ void main() {
     expect(find.textContaining('Settings > Clear match history'), findsOneWidget);
     expect(find.text('GOT IT'), findsOneWidget);
 
-    // Dismiss dialog
     await tester.tap(find.text('GOT IT'));
     await tester.pumpAndSettle();
     expect(find.text('SAVED MATCHES'), findsNothing);
 
-    // Open the range menu
     final currentActTitle = catalog.actAt(DateTime.now())!.title.toUpperCase();
     await tester.tap(find.text('$currentActTitle (CURRENT)'));
     await tester.pumpAndSettle();
 
-    // Verify ALL SAVED MATCHES and LAST 20 MATCHES exist
     expect(find.text('ALL SAVED MATCHES'), findsOneWidget);
     expect(find.text('LAST 20 MATCHES'), findsOneWidget);
 
-    // Switch to ALL SAVED MATCHES
     await tester.tap(find.text('ALL SAVED MATCHES'));
     await tester.pumpAndSettle();
 
     expect(find.text('ALL SAVED MATCHES'), findsOneWidget);
+    expect(find.byType(MatchCard), findsNWidgets(2));
   });
 
-  testWidgets('StatsPage displays W - L - D record when draws > 0', (tester) async {
-    final account = File('${dir.path}/account.json')
-      ..writeAsStringSync(jsonEncode(const Account(puuid: Puuid('p1'), shard: Shard.ap, gameName: 'Player', tagLine: '1234').toJson()));
-
+  testWidgets('CareerTab STATS displays W - L - D record when draws > 0', (tester) async {
+    final account = writeAccount();
     final lossLine = MatchLine.fromJson({...sampleLine.toJson(), 'matchId': 'm2', 'outcome': 'loss'});
     final drawLine = MatchLine.fromJson({
       ...sampleLine.toJson(),
@@ -270,6 +372,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          selectedTabProvider.overrideWith(_CareerSelected.new),
           dioProvider.overrideWithValue(FakeHttp({}).dio()),
           filesDirProvider.overrideWithValue(dir.path),
           accountFileProvider.overrideWithValue(account),
@@ -278,15 +381,24 @@ void main() {
         ],
         child: MaterialApp(
           theme: buildTheme(),
-          home: const StatsPage(),
+          home: const Scaffold(body: CareerTab()),
         ),
       ),
     );
 
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('STATS'));
+    await tester.pumpAndSettle();
+
     expect(find.text('WIN - LOSS'), findsOneWidget);
     expect(find.text('1W - 1L - 1D'), findsOneWidget);
-    expect(find.text('33%'), findsWidgets); // winPct = 1 / 3 -> 33%
+    expect(find.text('33%'), findsWidgets);
   });
+}
+
+/// Career is the open tab, as when the user has selected it.
+class _CareerSelected extends SelectedTabNotifier {
+  @override
+  AppTab build() => AppTab.career;
 }

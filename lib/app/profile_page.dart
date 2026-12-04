@@ -13,10 +13,11 @@ import '../profile/profile_controller.dart';
 import '../riot/wallet.dart';
 import '../stats/model.dart';
 import '../stats/stats_controller.dart';
+import 'career_tab.dart';
 import 'images.dart';
 import 'riot_tab.dart';
 import 'settings_sheet.dart';
-import 'stats_page.dart';
+import 'shell.dart';
 import 'stats_radar.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -527,13 +528,13 @@ class _StatsPanel extends ConsumerWidget {
             title: 'STATS UNAVAILABLE',
             message: describeError(error),
           ),
-        _ when statsAsync.value != null => _buildContent(context, statsAsync.value!, rangeLabel),
+        _ when statsAsync.value != null => _buildContent(context, ref, statsAsync.value!, rangeLabel),
         _ => const SizedBox(height: 160, child: Center(child: CircularProgressIndicator(strokeWidth: 3))),
       },
     );
   }
 
-  Widget _buildContent(BuildContext context, StatsView view, String rangeLabel) {
+  Widget _buildContent(BuildContext context, WidgetRef ref, StatsView view, String rangeLabel) {
     final t = Theme.of(context).textTheme;
 
     if (view.error == null && view.loaded < view.total && view.lines.isEmpty) {
@@ -600,9 +601,11 @@ class _StatsPanel extends ConsumerWidget {
         SizedBox(
           width: double.infinity,
           child: OutlinedButton(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const StatsPage()),
-            ),
+            onPressed: () {
+              ref.read(careerViewProvider.notifier).select(CareerView.stats);
+              ref.read(selectedTabProvider.notifier).select(AppTab.career);
+              Navigator.of(context).pop();
+            },
             child: const Text('FULL BREAKDOWN'),
           ),
         ),

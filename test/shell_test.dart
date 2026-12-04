@@ -48,6 +48,7 @@ void main() {
     // Each tab is identified by text only it shows; Catalog shows a loading or error state here.
     const marks = {
       'Shop': 'Sign in to see your daily shop.',
+      'Career': 'Sign in to see your career.',
       'Loadout': 'Sign in to see your loadout.',
       'Collection': 'Sign in to see what your skins are worth.',
     };
@@ -58,14 +59,38 @@ void main() {
     }
 
     // The bottom bar, in order.
-    final labels = [for (final l in ['SHOP', 'LOADOUT', 'COLLECTION', 'CATALOG']) tester.getCenter(find.text(l)).dx];
+    final labels = [for (final l in ['SHOP', 'CAREER', 'LOADOUT', 'COLLECTION', 'CATALOG']) tester.getCenter(find.text(l)).dx];
     expect(labels, [...labels]..sort());
 
     expectVisible('Shop');
-    for (final label in ['Loadout', 'Collection', 'Catalog', 'Shop']) {
+    for (final label in ['Career', 'Loadout', 'Collection', 'Catalog', 'Shop']) {
       await tester.tap(find.text(label.toUpperCase()));
       await tester.pump();
       expectVisible(label);
+    }
+  });
+
+  testWidgets('at 360x780 logical size the bottom bar fits all 5 labels inside their slots with no overflow', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final errors = <FlutterErrorDetails>[];
+    final prevOnError = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    addTearDown(() => FlutterError.onError = prevOnError);
+
+    await tester.pumpWidget(app());
+    await tester.pump();
+
+    expect(errors, isEmpty);
+    const slotWidth = 360.0 / 5;
+    const labels = ['SHOP', 'CAREER', 'LOADOUT', 'COLLECTION', 'CATALOG'];
+    for (var i = 0; i < labels.length; i++) {
+      final rect = tester.getRect(find.text(labels[i]));
+      expect(rect.width, lessThanOrEqualTo(slotWidth), reason: '${labels[i]} width ${rect.width} > $slotWidth');
+      expect(rect.left, greaterThanOrEqualTo(i * slotWidth - 0.01), reason: '${labels[i]} overflows slot left');
+      expect(rect.right, lessThanOrEqualTo((i + 1) * slotWidth + 0.01), reason: '${labels[i]} overflows slot right');
     }
   });
 
