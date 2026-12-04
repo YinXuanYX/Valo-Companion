@@ -12,6 +12,7 @@ import '../stats/stats_controller.dart';
 import 'flip_card.dart';
 import 'images.dart';
 import 'labels.dart';
+import 'match_performance.dart';
 import 'match_rounds.dart';
 import 'match_scoreboard.dart';
 import 'riot_tab.dart';
@@ -105,6 +106,14 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
       (
         'ROUNDS',
         MatchRounds(
+          detail: detail,
+          myIndex: myIndex,
+          catalog: catalog,
+        ),
+      ),
+      (
+        'PERFORMANCE',
+        MatchPerformance(
           detail: detail,
           myIndex: myIndex,
           catalog: catalog,

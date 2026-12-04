@@ -171,8 +171,15 @@ void main() {
       find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('kill-row-')),
       findsNWidgets(r5.kills.length),
     );
-    final planterName = r5.plant!.player == myIndex ? 'You' : catalog.agents[regulation.players[r5.plant!.player].agentId]!.name;
-    final defuserName = r5.defuse!.player == myIndex ? 'You' : catalog.agents[regulation.players[r5.defuse!.player].agentId]!.name;
+    // Mirror picks are allowed, so plant and defuse lines say whose side the agent was on.
+    String objectiveName(int p) {
+      if (p == myIndex) return 'You';
+      final name = catalog.agents[regulation.players[p].agentId]!.name;
+      return regulation.players[p].teamId == regulation.players[myIndex].teamId ? '$name (ally)' : '$name (enemy)';
+    }
+
+    final planterName = objectiveName(r5.plant!.player);
+    final defuserName = objectiveName(r5.defuse!.player);
     expect(
       find.text('Spike planted on ${r5.plant!.site} at ${formatRoundTime(r5.plant!.ms)} by $planterName'),
       findsOneWidget,

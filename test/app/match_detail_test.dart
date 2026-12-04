@@ -204,6 +204,7 @@ void main() {
     // Two-team detail shows the tab bar once multiple tabs exist.
     expect(find.text('SCOREBOARD'), findsOneWidget);
     expect(find.text('ROUNDS'), findsOneWidget);
+    expect(find.text('PERFORMANCE'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

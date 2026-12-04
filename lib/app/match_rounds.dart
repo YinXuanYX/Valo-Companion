@@ -301,6 +301,21 @@ class _RoundPanel extends StatelessWidget {
     return catalog?.agents[detail.players[index].agentId]?.name ?? 'Unknown';
   }
 
+  /// Mirror picks are allowed across teams, so names carry their team: teal for yours, red for the enemy.
+  Color _teamColor(int index) {
+    final me = myIndex;
+    if (me == null || index == me || index < 0 || index >= detail.players.length) return Palette.bone;
+    return detail.players[index].teamId == detail.players[me].teamId ? Palette.teal : Palette.red;
+  }
+
+  /// For one-line texts that cannot colour a name: 'Clove (enemy)'.
+  String _objectiveName(int index) {
+    final me = myIndex;
+    final name = _playerName(index);
+    if (me == null || index == me || index < 0 || index >= detail.players.length) return name;
+    return detail.players[index].teamId == detail.players[me].teamId ? '$name (ally)' : '$name (enemy)';
+  }
+
   String? _playerIcon(int index) {
     if (index < 0 || index >= detail.players.length) return null;
     return catalog?.agents[detail.players[index].agentId]?.icon;
@@ -381,9 +396,11 @@ class _RoundPanel extends StatelessWidget {
                 time: formatRoundTime(round.kills[i].ms),
                 killerName: _playerName(round.kills[i].killer),
                 killerIcon: _playerIcon(round.kills[i].killer),
+                killerColor: _teamColor(round.kills[i].killer),
                 weapon: _weaponLabel(round.kills[i]),
                 victimName: _playerName(round.kills[i].victim),
                 victimIcon: _playerIcon(round.kills[i].victim),
+                victimColor: _teamColor(round.kills[i].victim),
                 killedByMe: myIndex != null && round.kills[i].killer == myIndex && round.kills[i].victim != myIndex,
                 diedAsMe: myIndex != null && round.kills[i].victim == myIndex,
               ),
@@ -399,15 +416,15 @@ class _RoundPanel extends StatelessWidget {
                       icon: Icons.local_fire_department,
                       color: Palette.red,
                       text: plant.site.isNotEmpty
-                          ? 'Spike planted on ${plant.site} at ${formatRoundTime(plant.ms)} by ${_playerName(plant.player)}'
-                          : 'Spike planted at ${formatRoundTime(plant.ms)} by ${_playerName(plant.player)}',
+                          ? 'Spike planted on ${plant.site} at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}'
+                          : 'Spike planted at ${formatRoundTime(plant.ms)} by ${_objectiveName(plant.player)}',
                     ),
                   if (round.plant != null && round.defuse != null) const SizedBox(height: 4),
                   if (round.defuse case final defuse?)
                     _ObjectiveLine(
                       icon: Icons.content_cut,
                       color: Palette.success,
-                      text: 'Defused at ${formatRoundTime(defuse.ms)} by ${_playerName(defuse.player)}',
+                      text: 'Defused at ${formatRoundTime(defuse.ms)} by ${_objectiveName(defuse.player)}',
                     ),
                 ],
               ),
@@ -429,9 +446,11 @@ class _KillRow extends StatelessWidget {
     super.key,
     required this.time,
     required this.killerName,
+    required this.killerColor,
     required this.killerIcon,
     required this.weapon,
     required this.victimName,
+    required this.victimColor,
     required this.victimIcon,
     required this.killedByMe,
     required this.diedAsMe,
@@ -439,9 +458,11 @@ class _KillRow extends StatelessWidget {
 
   final String time;
   final String killerName;
+  final Color killerColor;
   final String? killerIcon;
   final String weapon;
   final String victimName;
+  final Color victimColor;
   final String? victimIcon;
   final bool killedByMe;
   final bool diedAsMe;
@@ -489,6 +510,7 @@ class _KillRow extends StatelessWidget {
             flex: 5,
             child: _AgentNameCell(
               name: killerName,
+              color: killerColor,
               icon: killerIcon,
               bold: killedByMe,
             ),
@@ -522,6 +544,7 @@ class _KillRow extends StatelessWidget {
             flex: 5,
             child: _AgentNameCell(
               name: victimName,
+              color: victimColor,
               icon: victimIcon,
               bold: diedAsMe,
             ),
@@ -533,9 +556,10 @@ class _KillRow extends StatelessWidget {
 }
 
 class _AgentNameCell extends StatelessWidget {
-  const _AgentNameCell({required this.name, required this.icon, required this.bold});
+  const _AgentNameCell({required this.name, required this.color, required this.icon, required this.bold});
 
   final String name;
+  final Color color;
   final String? icon;
   final bool bold;
 
@@ -565,7 +589,7 @@ class _AgentNameCell extends StatelessWidget {
               fontFamily: body,
               fontSize: 11.5,
               fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-              color: Palette.bone,
+              color: color,
             ),
           ),
         ),
