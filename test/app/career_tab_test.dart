@@ -395,6 +395,266 @@ void main() {
     expect(find.text('1W - 1L - 1D'), findsOneWidget);
     expect(find.text('33%'), findsWidgets);
   });
+
+  group('MATCHES search and filter chips', () {
+    const ascent = '/Game/Maps/Ascent/Ascent';
+    const split = '/Game/Maps/Bonsai/Bonsai';
+    const bind = '/Game/Maps/Duality/Duality';
+    const jett = 'add6443a-41bd-e414-f6ad-e58d267f4e95';
+    const reyna = 'a3bfb853-43b2-7238-a4f1-ad90e9e46bcc';
+    const omen = '8e253930-4c05-31dd-1b6c-968525494517';
+
+    MatchLine makeLine(
+      String id, {
+      String mapId = ascent,
+      String agentId = jett,
+      MatchOutcome outcome = MatchOutcome.win,
+      String queueId = 'competitive',
+    }) =>
+        MatchLine.fromJson({
+          ...sampleLine.toJson(),
+          'matchId': id,
+          'mapId': mapId,
+          'agentId': agentId,
+          'outcome': outcome.name,
+          'queueId': queueId,
+        });
+
+    testWidgets('typing an agent name narrows the list, WINS chip filters wins, and STATS stays unfiltered',
+        (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final compView = StatsView(
+        lines: [
+          makeLine('m1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('m2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+          makeLine('m3', mapId: bind, agentId: reyna, outcome: MatchOutcome.win),
+        ],
+        loaded: 3,
+        total: 3,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            selectedTabProvider.overrideWith(_CareerSelected.new),
+            dioProvider.overrideWithValue(FakeHttp({}).dio()),
+            filesDirProvider.overrideWithValue(dir.path),
+            accountFileProvider.overrideWithValue(account),
+            catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+            statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+          ],
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MatchCard), findsNWidgets(3));
+
+      // Typing an agent name narrows the list.
+      await tester.enterText(find.byType(TextField), 'reyna');
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsNWidgets(2));
+      expect(find.text('ASCENT'), findsNothing);
+      expect(find.text('SPLIT'), findsOneWidget);
+      expect(find.text('BIND'), findsOneWidget);
+
+      // Combining with WINS chip keeps only the Reyna win.
+      await tester.tap(find.text('WINS'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsOneWidget);
+      expect(find.text('BIND'), findsOneWidget);
+
+      // STATS still summarizes all 3 matches.
+      await tester.tap(find.text('STATS'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 MATCHES'), findsOneWidget);
+      expect(find.text('2W - 1L'), findsOneWidget);
+
+      // Clear search button resets the query.
+      await tester.tap(find.text('MATCHES').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      // WINS is still active, so 2 wins remain.
+      expect(find.byType(MatchCard), findsNWidgets(2));
+    });
+
+    testWidgets('map chip filters and tapping it again clears it', (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final compView = StatsView(
+        lines: [
+          makeLine('m1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('m2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            selectedTabProvider.overrideWith(_CareerSelected.new),
+            dioProvider.overrideWithValue(FakeHttp({}).dio()),
+            filesDirProvider.overrideWithValue(dir.path),
+            accountFileProvider.overrideWithValue(account),
+            catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+            statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+          ],
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Tap Ascent map chip -> only 1 match shown.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Ascent'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsOneWidget);
+      expect(find.text('ASCENT'), findsOneWidget);
+      expect(find.text('SPLIT'), findsNothing);
+
+      // Tap Ascent chip again -> cleared, both matches back.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Ascent'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsNWidgets(2));
+    });
+
+    testWidgets('second chip row hides when only one map and one agent are present', (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final singleView = StatsView(
+        lines: [makeLine('s1', mapId: ascent, agentId: jett)],
+        loaded: 1,
+        total: 1,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            selectedTabProvider.overrideWith(_CareerSelected.new),
+            dioProvider.overrideWithValue(FakeHttp({}).dio()),
+            filesDirProvider.overrideWithValue(dir.path),
+            accountFileProvider.overrideWithValue(account),
+            catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+            statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, singleView)),
+          ],
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'Ascent'), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Jett'), findsNothing);
+    });
+
+    testWidgets('empty filtered state shows NO MATCHES and CLEAR FILTERS restores the list', (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final compView = StatsView(
+        lines: [
+          makeLine('m1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('m2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            selectedTabProvider.overrideWith(_CareerSelected.new),
+            dioProvider.overrideWithValue(FakeHttp({}).dio()),
+            filesDirProvider.overrideWithValue(dir.path),
+            accountFileProvider.overrideWithValue(account),
+            catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+            statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+          ],
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'omen');
+      await tester.tap(find.text('DRAWS'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MatchCard), findsNothing);
+      expect(find.text('NO MATCHES'), findsOneWidget);
+      expect(find.text('No saved matches fit these filters.'), findsOneWidget);
+      expect(find.text('CLEAR FILTERS'), findsOneWidget);
+
+      await tester.tap(find.text('CLEAR FILTERS'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MatchCard), findsNWidgets(2));
+      expect(find.text('NO MATCHES'), findsNothing);
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller?.text, isEmpty);
+    });
+
+    testWidgets('changing queue drops a missing map chip while keeping outcome, text, and still-present agent',
+        (tester) async {
+      final account = writeAccount();
+      final compQuery = defaultStatsQuery(catalog, DateTime.now());
+      final unratedQuery = StatsQuery(StatsQueue.unrated, compQuery.range);
+      final compView = StatsView(
+        lines: [
+          makeLine('c1', mapId: ascent, agentId: jett, outcome: MatchOutcome.win),
+          makeLine('c2', mapId: split, agentId: reyna, outcome: MatchOutcome.loss),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+      final unratedView = StatsView(
+        lines: [
+          makeLine('u1', mapId: bind, agentId: jett, outcome: MatchOutcome.win, queueId: 'unrated'),
+          makeLine('u2', mapId: bind, agentId: omen, outcome: MatchOutcome.loss, queueId: 'unrated'),
+        ],
+        loaded: 2,
+        total: 2,
+      );
+
+      final container = ProviderContainer(overrides: [
+        selectedTabProvider.overrideWith(_CareerSelected.new),
+        dioProvider.overrideWithValue(FakeHttp({}).dio()),
+        filesDirProvider.overrideWithValue(dir.path),
+        accountFileProvider.overrideWithValue(account),
+        catalogProvider.overrideWith(() => _FakeCatalogNotifier(catalog)),
+        statsProvider(compQuery).overrideWith(() => _FakeStatsNotifier(compQuery, compView)),
+        statsProvider(unratedQuery).overrideWith(() => _FakeStatsNotifier(unratedQuery, unratedView)),
+      ]);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: CareerTab())),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'je');
+      await tester.tap(find.text('WINS'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Ascent'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Jett'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MatchCard), findsOneWidget);
+
+      // Switch queue to UNRATED (has Bind + Jett/Omen, no Ascent).
+      await tester.tap(find.text('COMPETITIVE'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('UNRATED').last);
+      await tester.pumpAndSettle();
+
+      final f = container.read(careerFilterProvider);
+      expect(f.mapId, isNull);
+      expect(f.agentId, jett);
+      expect(f.text, 'je');
+      expect(f.outcome.name, 'wins');
+      expect(find.byType(MatchCard), findsOneWidget);
+      expect(find.text('BIND'), findsOneWidget);
+    });
+  });
 }
 
 /// Career is the open tab, as when the user has selected it.

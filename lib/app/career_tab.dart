@@ -5,15 +5,19 @@ import 'package:material_ui/material_ui.dart';
 import '../auth/auth_controller.dart';
 import '../catalog/model.dart';
 import '../catalog/providers.dart';
+import '../stats/match_filter.dart';
 import '../stats/model.dart';
 import '../stats/stats_controller.dart';
 import 'images.dart';
 import 'match_card.dart';
+import 'match_filters.dart';
 import 'riot_tab.dart';
 import 'stats_radar.dart';
 import 'shell.dart';
 import 'theme.dart';
 import 'ui.dart';
+
+export 'match_filters.dart' show CareerFilterNotifier, careerFilterProvider;
 
 enum CareerView { matches, stats }
 
@@ -64,7 +68,17 @@ class _CareerBody extends ConsumerStatefulWidget {
 class _CareerBodyState extends ConsumerState<_CareerBody> {
   StatsQueue? _selectedQueue;
   StatsRange? _selectedRange;
+  StatsQuery? _pendingPruneQuery;
   _TrendMetric _trendMetric = _TrendMetric.all;
+
+  void _onQueryChanged(StatsQuery nextQuery) {
+    _pendingPruneQuery = nextQuery;
+    final existing = ref.read(statsProvider(nextQuery)).value;
+    if (existing != null) {
+      _pendingPruneQuery = null;
+      ref.read(careerFilterProvider.notifier).retainAvailable(existing.lines);
+    }
+  }
 
   Future<void> _refresh(BuildContext context, StatsQuery query) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -89,8 +103,23 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     final range = _selectedRange ?? defaultQuery.range;
     final query = StatsQuery(queue, range);
 
+    ref.listen(statsProvider(query), (_, next) {
+      final view = next.value;
+      if (view != null && _pendingPruneQuery == query) {
+        _pendingPruneQuery = null;
+        ref.read(careerFilterProvider.notifier).retainAvailable(view.lines);
+      }
+    });
+
     final viewMode = ref.watch(careerViewProvider);
     final statsAsync = ref.watch(statsProvider(query));
+    if (_pendingPruneQuery == query && statsAsync.value != null) {
+      final lines = statsAsync.value!.lines;
+      _pendingPruneQuery = null;
+      Future.microtask(() {
+        if (mounted) ref.read(careerFilterProvider.notifier).retainAvailable(lines);
+      });
+    }
 
     return Column(
       children: [
@@ -189,7 +218,10 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                           ))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedQueue = val);
+                    if (val != null) {
+                      setState(() => _selectedQueue = val);
+                      if (val != queue) _onQueryChanged(StatsQuery(val, range));
+                    }
                   },
                 ),
               ),
@@ -211,7 +243,10 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                   icon: const Icon(Icons.arrow_drop_down, color: Palette.bone),
                   items: rangeItems,
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedRange = val);
+                    if (val != null) {
+                      setState(() => _selectedRange = val);
+                      if (val != range) _onQueryChanged(StatsQuery(queue, val));
+                    }
                   },
                 ),
               ),
@@ -245,7 +280,7 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     );
   }
 
-  Widget _buildContent(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog, CareerView mode) {
+  Widget _buildContent(BuildContext context, StatsQuery query, StatsView view, Catalog catalog, CareerView mode) {
     if (view.lines.isEmpty) {
       return RefreshIndicator(
         color: Palette.red,
@@ -274,47 +309,82 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
     };
   }
 
-  Widget _buildMatchesBody(BuildContext context, StatsQuery query, StatsView view, Catalog? catalog) {
+  Widget _buildMatchesBody(BuildContext context, StatsQuery query, StatsView view, Catalog catalog) {
     final t = Theme.of(context).textTheme;
+    final filter = ref.watch(careerFilterProvider);
+    final filtered = filterMatches(view.lines, filter, catalog);
     final hasBanner = view.error != null;
     final hasProgress = view.loaded < view.total;
     final headerCount = (hasBanner ? 1 : 0) + (hasProgress ? 1 : 0);
 
-    return RefreshIndicator(
-      color: Palette.red,
-      backgroundColor: Palette.panelHigh,
-      onRefresh: () => _refresh(context, query),
-      child: ListView.builder(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(0, 12, 0, 32),
-        itemExtent: headerCount == 0 ? MatchCard.extent : null,
-        itemCount: headerCount + view.lines.length,
-        itemBuilder: (context, index) {
-          var cursor = 0;
-          if (hasBanner) {
-            if (index == cursor) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _buildPartialErrorBanner(context, view),
-              );
-            }
-            cursor++;
-          }
-          if (hasProgress) {
-            if (index == cursor) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Text(
-                  'Loading ${view.loaded} / ${view.total} matches',
-                  style: t.bodySmall?.copyWith(color: Palette.muted),
-                ),
-              );
-            }
-            cursor++;
-          }
-          return MatchCard(line: view.lines[index - cursor], catalog: catalog);
-        },
-      ),
+    return Column(
+      children: [
+        MatchFilterBar(lines: view.lines, catalog: catalog),
+        Expanded(
+          child: RefreshIndicator(
+            color: Palette.red,
+            backgroundColor: Palette.panelHigh,
+            onRefresh: () => _refresh(context, query),
+            child: filtered.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      if (hasBanner) _buildPartialErrorBanner(context, view),
+                      if (hasProgress)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Loading ${view.loaded} / ${view.total} matches',
+                            style: t.bodySmall?.copyWith(color: Palette.muted),
+                          ),
+                        ),
+                      const SizedBox(height: 36),
+                      EmptyState(
+                        icon: Icons.search_off,
+                        title: 'NO MATCHES',
+                        message: 'No saved matches fit these filters.',
+                        action: FilledButton(
+                          onPressed: () => ref.read(careerFilterProvider.notifier).clear(),
+                          child: const Text('CLEAR FILTERS'),
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
+                    itemExtent: headerCount == 0 ? MatchCard.extent : null,
+                    itemCount: headerCount + filtered.length,
+                    itemBuilder: (context, index) {
+                      var cursor = 0;
+                      if (hasBanner) {
+                        if (index == cursor) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: _buildPartialErrorBanner(context, view),
+                          );
+                        }
+                        cursor++;
+                      }
+                      if (hasProgress) {
+                        if (index == cursor) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Text(
+                              'Loading ${view.loaded} / ${view.total} matches',
+                              style: t.bodySmall?.copyWith(color: Palette.muted),
+                            ),
+                          );
+                        }
+                        cursor++;
+                      }
+                      return MatchCard(line: filtered[index - cursor], catalog: catalog);
+                    },
+                  ),
+          ),
+        ),
+      ],
     );
   }
 
