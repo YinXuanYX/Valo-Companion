@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +75,15 @@ String _graveMattersStorefront(Catalog catalog, {bool includeUnknownSkin = false
   });
 }
 
+/// Counts finished syncs, so a test can wait for every catalog check to end before asserting what it fetched.
+class _CountingStore extends CatalogStore {
+  _CountingStore(super.dir, super.dio, {super.clock});
+  var finished = 0;
+
+  @override
+  Future<Catalog?> sync({bool force = false}) => super.sync(force: force).whenComplete(() => finished++);
+}
+
 class _Catalog extends CatalogNotifier {
   _Catalog(this.catalog);
   final Catalog catalog;
@@ -126,11 +136,12 @@ void main() {
         '/store/v1/offers/': (200, jsonEncode({'Offers': <Object>[]})),
       };
 
-  ProviderContainer realContainer(FakeHttp http, Directory catalogDir, DateTime Function() clock, File account) {
+  ProviderContainer realContainer(FakeHttp http, Directory catalogDir, DateTime Function() clock, File account,
+      {CatalogStore? catalogStore}) {
     final container = ProviderContainer(retry: noRetry, overrides: [
       filesDirProvider.overrideWithValue(dir.path),
       dioProvider.overrideWithValue(http.dio()),
-      catalogStoreProvider.overrideWithValue(CatalogStore(catalogDir, http.dio(), clock: clock)),
+      catalogStoreProvider.overrideWithValue(catalogStore ?? CatalogStore(catalogDir, http.dio(), clock: clock)),
       accountFileProvider.overrideWithValue(account),
       reauthProvider.overrideWithValue(
           () async => const Reauthed(RiotTokens(accessToken: 'A', idToken: 'I', expiresIn: Duration(hours: 1)))),
@@ -185,39 +196,64 @@ void main() {
     expect(tester.takeException(), isNull); // two tags side by side still fit a narrow card
   });
 
-  testWidgets('missing bundle assetId with known items still resyncs the catalog and replaces NEW BUNDLE', (tester) async {
+  testWidgets("a bundle valorant-api.com hasn't added yet says so, and resuming never re-downloads the catalog",
+      (tester) async {
     tester.view.physicalSize = const Size(600 * 3, 2400 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
 
-    final now = DateTime.now();
+    var now = DateTime.now();
     final catalogDir = Directory('${dir.path}/catalog');
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
-    final account = writeAccount();
-    final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog), laggedBundles: false));
-    final container = realContainer(http, catalogDir, () => now, account);
+    final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog), laggedBundles: true));
+    final store = _CountingStore(catalogDir, http.dio(), clock: () => now);
+    final container = realContainer(http, catalogDir, () => now, writeAccount(), catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
           container.read(catalogProvider.future),
           container.read(shopProvider.future),
+          container.read(walletProvider.future),
           container.read(revealsProvider.future),
           container.read(wishlistProvider.future),
         ]));
-    await tester.pumpWidget(UncontrolledProviderScope(
-      container: container,
-      child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: ShopTab())),
-    ));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ValoApp()));
     await tester.pump();
-    await pumpUntil(tester, () => container.read(catalogProvider).value?.bundles.containsKey(_graveMattersId) ?? false);
-    await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('GRAVE MATTERS'), findsOneWidget);
-    expect(find.text('NEW BUNDLE'), findsNothing);
+    expect(find.text('NEW BUNDLE'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) =>
+          w is Text && (w.data ?? '').contains('valorant-api.com') && (w.data ?? '').contains('13.10')),
+      findsOneWidget,
+      reason: 'the card names the source and the patch it is on',
+    );
+
+    for (var i = 0; i < 2; i++) {
+      now = now.add(const Duration(minutes: 6));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+    }
+    await pumpUntil(tester, () => store.finished >= 3); // the launch check, then one per resume
+    expect(http.requests.where((p) => p == '/v1/weapons'), isEmpty,
+        reason: 'valorant-api.com is still on the cached patch, so there is nothing new to download');
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 11));
   });
 
-  testWidgets('pull-to-refresh recovers a lagged bundle even within Riot storefront cooldown', (tester) async {
+  /// valorant-api.com publishes patch M2 with the bundle, while its CDN still holds the M1 `/v1/version`.
+  void publishPatchWithGraveMatters(FakeHttp http) {
+    http.routes['/v1/version'] = valapiRoutes(manifestId: 'M2')['/v1/version']!;
+    http.routes['/v1/bundles'] = valapiRoutes()['/v1/bundles']!;
+  }
+
+  Future<Dio> warmCdn(WidgetTester tester, FakeHttp http) async {
+    final cdn = FakeCdn(http);
+    await tester.runAsync(() => cdn.dio().get<Object>('https://valorant-api.com/v1/version'));
+    return cdn.dio();
+  }
+
+  testWidgets('pull-to-refresh shows a bundle once valorant-api.com publishes it, within Riot storefront cooldown',
+      (tester) async {
     tester.view.physicalSize = const Size(600 * 3, 900 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -227,7 +263,8 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final container = realContainer(http, catalogDir, () => now, account);
+    final store = CatalogStore(catalogDir, await warmCdn(tester, http), clock: () => now);
+    final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
           container.read(catalogProvider.future),
@@ -236,19 +273,17 @@ void main() {
           container.read(revealsProvider.future),
           container.read(wishlistProvider.future),
         ]));
-    final initialCatalog = container.read(catalogProvider).value;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: MaterialApp(theme: buildTheme(), home: const Scaffold(body: ShopTab())),
     ));
     await tester.pump();
-    await pumpUntil(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('NEW BUNDLE'), findsOneWidget);
     expect(find.text('GRAVE MATTERS'), findsNothing);
 
-    http.routes['/v1/bundles'] = valapiRoutes(manifestId: 'M1')['/v1/bundles']!;
+    publishPatchWithGraveMatters(http);
     now = now.add(const Duration(seconds: 5));
     await tester.fling(find.byType(ListView).first, const Offset(0, 300), 1000);
     await tester.pump();
@@ -263,7 +298,7 @@ void main() {
     await tester.pump(const Duration(seconds: 11));
   });
 
-  testWidgets('resuming the app after cooldown automatically recovers a lagged bundle', (tester) async {
+  testWidgets('resuming the app shows a bundle once valorant-api.com publishes it', (tester) async {
     tester.view.physicalSize = const Size(600 * 3, 2400 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -273,7 +308,8 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final container = realContainer(http, catalogDir, () => now, account);
+    final store = CatalogStore(catalogDir, await warmCdn(tester, http), clock: () => now);
+    final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
           container.read(catalogProvider.future),
@@ -282,20 +318,18 @@ void main() {
           container.read(revealsProvider.future),
           container.read(wishlistProvider.future),
         ]));
-    final initialCatalog = container.read(catalogProvider).value;
     await tester.pumpWidget(UncontrolledProviderScope(
       container: container,
       child: const ValoApp(),
     ));
     await tester.pump();
-    await pumpUntil(tester, () => !identical(container.read(catalogProvider).value, initialCatalog));
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('NEW BUNDLE'), findsOneWidget);
     expect(find.text('GRAVE MATTERS'), findsNothing);
 
     now = now.add(const Duration(minutes: 6));
-    http.routes['/v1/bundles'] = valapiRoutes(manifestId: 'M1')['/v1/bundles']!;
+    publishPatchWithGraveMatters(http);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();

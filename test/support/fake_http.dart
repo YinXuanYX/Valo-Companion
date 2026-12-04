@@ -57,6 +57,30 @@ class FakeHttp implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// valorant-api.com's Cloudflare front: keeps each 200 response for its full URL (path and query) and serves
+/// it again for that URL (the real one sends max-age=14400, 4 h). Only a URL it hasn't seen reaches [origin],
+/// so `origin.requests` lists the requests that got fresh data.
+class FakeCdn implements HttpClientAdapter {
+  FakeCdn(this.origin);
+  final FakeHttp origin;
+  final _cache = <Uri, String>{};
+
+  Dio dio() => Dio()..httpClientAdapter = this;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancel) async {
+    final json = {Headers.contentTypeHeader: [Headers.jsonContentType]};
+    if (_cache[options.uri] case final body?) return ResponseBody.fromString(body, 200, headers: json);
+    final r = await origin.fetch(options, requestStream, cancel);
+    final body = await utf8.decodeStream(r.stream);
+    if (r.statusCode == 200) _cache[options.uri] = body;
+    return ResponseBody.fromString(body, r.statusCode, headers: json);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 /// The trimmed real valorant-api.com payloads in test/fixtures/valapi, keyed by API path.
 Map<String, (int, String)> valapiRoutes({String manifestId = 'M1'}) => {
       '/v1/version': (

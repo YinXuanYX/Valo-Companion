@@ -117,6 +117,38 @@ void main() {
     expect(downloads(), 4);
   });
 
+  /// A phone that synced patch M1 yesterday launches while valorant-api.com's CDN holds `/v1/version` (fetched
+  /// by another client), then valorant-api.com publishes M2.
+  Future<ProviderContainer> launchThenPublishPatch() async {
+    await CatalogStore(dir, FakeHttp(valapiRoutes(manifestId: 'M1')).dio(), clock: () => now).sync();
+    final origin = FakeHttp(valapiRoutes(manifestId: 'M1'));
+    final cdn = FakeCdn(origin);
+    await cdn.dio().get<Object>('https://valorant-api.com/v1/version');
+    final store = _TrackedStore(dir, cdn.dio(), clock: () => now);
+    final c = ProviderContainer(overrides: [
+      clockProvider.overrideWithValue(() => now),
+      catalogStoreProvider.overrideWithValue(store),
+    ]);
+    addTearDown(c.dispose);
+    expect((await c.read(catalogProvider.future)).manifestId, 'M1');
+    await store.firstSyncDone.future;
+    origin.routes['/v1/version'] = valapiRoutes(manifestId: 'M2')['/v1/version']!;
+    return c;
+  }
+
+  test('an automatic check sees a new patch at once, even while the CDN still serves the old /v1/version', () async {
+    final c = await launchThenPublishPatch();
+    now = now.add(CatalogNotifier.checkCooldown);
+    await c.read(catalogProvider.notifier).checkForUpdates();
+    expect(c.read(catalogProvider).value!.manifestId, 'M2');
+  });
+
+  test('a pull sees a new patch at once, even while the CDN still serves the old /v1/version', () async {
+    final c = await launchThenPublishPatch();
+    await c.read(catalogProvider.notifier).refresh();
+    expect(c.read(catalogProvider).value!.manifestId, 'M2');
+  });
+
   test('checkForUpdates checks /v1/version after checkCooldown and updates state when a new patch arrives', () async {
     await CatalogStore(dir, FakeHttp(valapiRoutes(manifestId: 'M1')).dio(), clock: () => now).sync();
 
