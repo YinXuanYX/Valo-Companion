@@ -2,7 +2,9 @@
 
 A personal, read-only VALORANT companion for Android: daily shop with reset countdown, featured bundles, Night
 Market and the Kingdom Credits accessory store, equipped loadout, owned skins, and the full catalog (skins with
-search, rarity filters and preview videos, plus player cards, sprays and flex with owned filters). Everything runs on the phone; there is no server.
+search, rarity filters and preview videos, plus player cards, sprays and flex with owned filters). The Career tab
+lists your matches with search and filters, opens each one on a scoreboard, a round-by-round view and a
+performance breakdown, and shows your stats per queue and act. Everything runs on the phone; there is no server.
 
 ## How it talks to Riot
 
@@ -13,6 +15,12 @@ search, rarity filters and preview videos, plus player cards, sprays and flex wi
 - Every Riot response is cached on the phone. The shop refetches after Riot's own reset countdown and match
   history after 6 hours. Everything else (wallet, loadout, profile, owned items, prices) stays until you pull to
   refresh, and a refresh within 30 s of the last one is ignored.
+- Match details are fetched once and kept. Opening Career fills in details for the newest 20 matches of a queue,
+  1 request per second, and stops at the first error. Older matches load when you open them.
+- Saved matches stay on the phone after you sign out, so matches Riot no longer lists (after about 30 days) stay
+  available. Each account has its own archive, and **Settings > Clear match history** deletes it.
+- **Daily background check** (Collection tab) is off by default. When on, it makes at most 1 shop request a day,
+  a few minutes after the reset, saves the shop to your shop history, and can notify you about wishlist skins.
 - Skin names, art and videos come from the community API valorant-api.com, cached on the phone.
 
 ## Build
@@ -48,6 +56,8 @@ Test fixtures are trimmed from real payloads and rebuilt with the scripts in `to
 
 - `dart run tool/trim_catalog_fixtures.dart <dir with *.raw.json>` → `test/fixtures/valapi/`
 - `dart run tool/trim_storefront_fixture.dart <storefront.json>` → `test/fixtures/riot/storefront.json`
+- `dart run tool/trim_match_fixture.dart <in.json> <out.json> --me <puuid>` → `test/fixtures/riot/`, with every
+  PUUID, party ID and match ID replaced
 
 Loadout, owned-items and Night Market tests use synthetic payloads in the real shapes, so no personal inventory
 is committed.
