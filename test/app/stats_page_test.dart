@@ -227,6 +227,8 @@ void main() {
 
     expect(find.text('SAVED MATCHES'), findsOneWidget);
     expect(find.textContaining('Riot only lists about the last 30 days of matches'), findsOneWidget);
+    expect(find.textContaining('stay on this phone after sign-out'), findsOneWidget);
+    expect(find.textContaining('Settings > Clear match history'), findsOneWidget);
     expect(find.text('GOT IT'), findsOneWidget);
 
     // Dismiss dialog

@@ -6,7 +6,10 @@ import '../auth/model.dart';
 import '../catalog/providers.dart';
 import '../collection/alerts.dart';
 import '../common/diag_log.dart';
+import '../common/providers.dart';
 import '../platform.dart';
+import '../stats/archive.dart';
+import '../stats/stats_controller.dart';
 import 'diag.dart';
 import 'images.dart';
 import 'login_screen.dart';
@@ -15,6 +18,11 @@ import 'shop_tab.dart';
 
 /// PRD ⚙️ sheet: account status, refresh store, clear asset cache, sign out.
 void showSettingsSheet(BuildContext context, WidgetRef ref) {
+  final session = ref.read(authProvider);
+  final account = switch (session) {
+    SignedIn(:final account) || Expired(:final account) => account,
+    SignedOut() => null,
+  };
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -26,7 +34,7 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Align(alignment: Alignment.centerLeft, child: Text('SETTINGS', style: Theme.of(sheet).textTheme.headlineSmall)),
           ),
-          switch (ref.read(authProvider)) {
+          switch (session) {
             SignedIn(:final account) => ListTile(
                 leading: const PlayerAvatar(size: 40),
                 title: Text(account.riotId),
@@ -45,7 +53,7 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
                 trailing: TextButton(onPressed: () => _then(sheet, () => signIn(context, ref)), child: const Text('Sign in')),
               ),
           },
-          if (ref.read(authProvider) is SignedIn)
+          if (session is SignedIn)
             ListTile(
               leading: const Icon(Icons.refresh),
               title: const Text('Refresh store'),
@@ -64,12 +72,19 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
               messenger.showSnackBar(const SnackBar(content: Text('Cache cleared. Re-downloading the catalog…')));
             }),
           ),
-          if (ref.read(authProvider) is! SignedOut)
+          if (account != null)
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Clear match history'),
+              subtitle: const Text('Deletes the matches saved on this phone for this account'),
+              onTap: () => _then(sheet, () => _confirmClearHistory(context, ref, account)),
+            ),
+          if (account != null)
             ListTile(
               leading: const Icon(Icons.logout),
               title: const Text('Sign out'),
               subtitle: const Text(
-                  'Removes your Riot session and cached data from this phone. Your wishlist and shop history stay.'),
+                  'Removes your Riot session and cached data from this phone. Your wishlist, shop history, and match history stay.'),
               onTap: () => _then(sheet, () => _confirmSignOut(context, ref)),
             ),
           if (diagEnabled) ..._diagItems(context, ref, sheet),
@@ -83,6 +98,27 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
 void _then(BuildContext sheet, Future<void> Function() action) {
   Navigator.pop(sheet);
   action();
+}
+
+Future<void> _confirmClearHistory(BuildContext context, WidgetRef ref, Account account) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final filesDir = ref.read(filesDirProvider);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: const Text('Clear match history?'),
+      content: Text(
+          "This deletes every match saved on this phone for ${account.riotId}. Riot only lists about the last 30 days, so older matches can't be loaded again."),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Clear')),
+      ],
+    ),
+  );
+  if (!(ok ?? false)) return;
+  await MatchArchive(filesDir, account.puuid.value).clear();
+  if (context.mounted) ref.invalidate(statsProvider);
+  messenger.showSnackBar(const SnackBar(content: Text('Match history cleared')));
 }
 
 Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {

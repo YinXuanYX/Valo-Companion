@@ -9,10 +9,10 @@ import 'package:valo_companion/auth/model.dart';
 import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/catalog/providers.dart';
 import 'package:valo_companion/catalog/store.dart';
-import 'package:valo_companion/common/account_cache.dart';
 import 'package:valo_companion/common/json_cache.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/riot/errors.dart';
+import 'package:valo_companion/stats/archive.dart';
 import 'package:valo_companion/stats/model.dart';
 import 'package:valo_companion/stats/stats_controller.dart';
 
@@ -163,9 +163,9 @@ void main() {
       fetchStats(c, const StatsQuery(StatsQueue.unrated, RecentRange(2))),
     ]);
 
-    final saved = (await JsonCache(File('${dir.path}/${AccountCache.matches.file}')).read())!.data! as Map;
-    expect((saved['lines'] as Map).keys, unorderedEquals(['m-1', 'm-2']));
-    expect((saved['history'] as Map).keys, unorderedEquals(['competitive', 'unrated']));
+    final (savedLines, savedHistory) = await MatchArchive(dir.path, puuid).load();
+    expect(savedLines.keys, unorderedEquals(['m-1', 'm-2']));
+    expect(savedHistory.keys, unorderedEquals(['competitive', 'unrated']));
   });
 
   test('matches Riot stops listing still count toward the act and all matches', () async {
@@ -272,54 +272,90 @@ void main() {
     expect(m1Calls, 1);
   });
 
-  test("another account's cache file is ignored", () async {
+  test('lines saved for account A survive sign-out and load again after signing back in as A', () async {
     final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
-    final file = File('${dir.path}/${AccountCache.matches.file}');
-    final otherEntry = CacheEntry(
-      owner: 'other-puuid',
-      fetchedAt: now,
-      expiresAt: now.add(const Duration(days: 30)),
-      data: {
-        'lines': {'other-1': makeMatchDetails('other-1')},
-        'history': {
-          'competitive': {
-            'fetchedAt': now.toIso8601String(),
-            'ids': ['other-1'],
-            'starts': [startMillis],
-          }
-        },
-      },
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 2,
+        'History': [
+          {'MatchID': 'm-a1', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+          {'MatchID': 'm-a2', 'GameStartTime': startMillis + 1000, 'QueueID': 'competitive'},
+        ],
+      }),
     );
-    await JsonCache(file).write(otherEntry);
+    http.routes['/match-details/v1/matches/m-a1'] = (200, jsonEncode(makeMatchDetails('m-a1', startMillis: startMillis)));
+    http.routes['/match-details/v1/matches/m-a2'] = (200, jsonEncode(makeMatchDetails('m-a2', startMillis: startMillis + 1000)));
 
+    final c1 = app();
+    final view1 = await fetchStats(c1, const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    expect(view1!.lines.map((l) => l.matchId), ['m-a2', 'm-a1']);
+
+    await c1.read(authProvider.notifier).signOut();
+    expect(c1.read(authProvider), isA<SignedOut>());
+    expect(MatchArchive(dir.path, 'puuid-1').indexFile.existsSync(), isTrue);
+
+    // Sign back in as A after Riot stops listing m-a1.
+    now = now.add(const Duration(hours: 7));
     http.routes['/match-history/v1/history/puuid-1'] = (
       200,
       jsonEncode({
         'Total': 1,
         'History': [
-          {'MatchID': 'm-mine', 'GameStartTime': startMillis, 'QueueID': 'competitive'}
+          {'MatchID': 'm-a2', 'GameStartTime': startMillis + 1000, 'QueueID': 'competitive'},
         ],
       }),
     );
-    http.routes['/match-details/v1/matches/m-mine'] = (200, jsonEncode(makeMatchDetails('m-mine', startMillis: startMillis)));
+    http.routes.remove('/match-details/v1/matches/m-a1');
+    http.routes.remove('/match-details/v1/matches/m-a2');
 
-    final c = app();
-    final query = const StatsQuery(StatsQueue.competitive, RecentRange(1));
-    final view = await fetchStats(c, query);
-
-    expect(view!.lines, hasLength(1));
-    expect(view.lines.first.matchId, 'm-mine');
+    final c2 = app();
+    final view2 = await fetchStats(c2, const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    expect(view2!.lines.map((l) => l.matchId), ['m-a2', 'm-a1']);
+    expect(http.requests.where((r) => r.startsWith('/match-details/')), hasLength(2));
   });
 
-  test('sign-out deletes matches.json', () async {
-    final file = File('${dir.path}/${AccountCache.matches.file}');
-    file.writeAsStringSync('{}');
-    expect(file.existsSync(), isTrue);
+  test("account B sees none of A's lines, and A's are intact after B uses the app", () async {
+    final startMillis = DateTime.utc(2026, 11, 20).millisecondsSinceEpoch;
+    http.routes['/match-history/v1/history/puuid-1'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-a', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+    http.routes['/match-details/v1/matches/m-a'] = (200, jsonEncode(makeMatchDetails('m-a', startMillis: startMillis)));
 
-    final c = app();
-    await c.read(authProvider.notifier).signOut();
+    final viewA1 = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    expect(viewA1!.lines.map((l) => l.matchId), ['m-a']);
 
-    expect(file.existsSync(), isFalse);
+    // Switch to account B.
+    puuid = 'puuid-2';
+    http.routes['/match-history/v1/history/puuid-2'] = (
+      200,
+      jsonEncode({
+        'Total': 1,
+        'History': [
+          {'MatchID': 'm-b', 'GameStartTime': startMillis, 'QueueID': 'competitive'},
+        ],
+      }),
+    );
+    final bDetails = makeMatchDetails('m-b', startMillis: startMillis);
+    (bDetails['players'] as List).cast<Map<String, dynamic>>().first['subject'] = 'puuid-2';
+    http.routes['/match-details/v1/matches/m-b'] = (200, jsonEncode(bDetails));
+
+    final viewB = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    expect(viewB!.lines.map((l) => l.matchId), ['m-b']);
+
+    final (aLines, _) = await MatchArchive(dir.path, 'puuid-1').load();
+    expect(aLines.keys, ['m-a']);
+
+    // Switch back to account A and confirm A's lines load intact.
+    puuid = 'puuid-1';
+    final viewA2 = await fetchStats(app(), const StatsQuery(StatsQueue.competitive, ActRange(actVI)));
+    expect(viewA2!.lines.map((l) => l.matchId), ['m-a']);
   });
 
   test('loads v0.3.2 cached lines without outcome and parses new draw/missed-round matches', () async {
@@ -350,7 +386,8 @@ void main() {
       'defuses': 1,
     };
 
-    await JsonCache(File('${dir.path}/${AccountCache.matches.file}')).write(
+    final legacyFile = File('${dir.path}/matches.json');
+    await JsonCache(legacyFile).write(
       CacheEntry(
         owner: 'puuid-1',
         fetchedAt: now,
@@ -405,5 +442,6 @@ void main() {
     expect(view.lines.first.roundsWon, 11);
     expect(view.lines.first.roundsLost, 13);
     expect(view.lines.last.outcome, MatchOutcome.draw);
+    expect(legacyFile.existsSync(), isFalse);
   });
 }

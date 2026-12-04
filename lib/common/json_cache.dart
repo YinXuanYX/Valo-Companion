@@ -33,7 +33,7 @@ class JsonCache {
     }
   }
 
-  Future<void> write(CacheEntry e) => _writeAtomically(file, {
+  Future<void> write(CacheEntry e) => writeJsonAtomically(file, {
         'owner': e.owner,
         'fetchedAt': e.fetchedAt.toIso8601String(),
         'expiresAt': e.expiresAt?.toIso8601String(),
@@ -68,7 +68,7 @@ class JsonFile {
     final run = _last.then((_) async {
       final before = await read();
       final after = change(before);
-      if (jsonEncode(after) != jsonEncode(before)) await _writeAtomically(file, after);
+      if (jsonEncode(after) != jsonEncode(before)) await writeJsonAtomically(file, after);
     });
     _last = run.then((_) {}, onError: (Object _) {});
     return run;
@@ -77,9 +77,11 @@ class JsonFile {
 
 final _random = Random();
 
+/// Writes [json] to [file] via a unique sibling temp file and rename.
+///
 /// The temp name is unique per write, so two writers (the app and the background check run in separate
 /// isolates) never write into each other's temp file.
-Future<void> _writeAtomically(File file, Object? json) async {
+Future<void> writeJsonAtomically(File file, Object? json) async {
   await file.parent.create(recursive: true);
   final tmp = File('${file.path}.${_random.nextInt(1 << 32)}.tmp');
   await tmp.writeAsString(jsonEncode(json), flush: true);
