@@ -47,10 +47,34 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Gradle build output under android/ (root and spike)
+# Gradle build output under android/
 **/android/build/
 
 /apks/
+*.apk
+*.aab
+
+# Secrets, signing keys, and certificates
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+*.cert
+key.properties
+
+# OS, temp, backup, and Python cache files
+Thumbs.db
+desktop.ini
+*.tmp
+*.temp
+*.bak
+*.orig
+__pycache__/
+*.pyo
 
 # Local planning, PRD, and research docs
 /docs/

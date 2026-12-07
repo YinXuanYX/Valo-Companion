@@ -1,6 +1,22 @@
 import os
+import shutil
 import subprocess
+import tempfile
 from PIL import Image
+
+
+def _find_browser():
+    env = os.environ.get('EDGE_PATH')
+    if env and os.path.exists(env):
+        return env
+    for candidate in ('msedge', 'google-chrome', 'chromium', 'chromium-browser'):
+        found = shutil.which(candidate)
+        if found:
+            return found
+    default_win = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+    if os.path.exists(default_win):
+        return default_win
+    raise FileNotFoundError('No headless Chromium/Edge binary found; set EDGE_PATH')
 
 def generate_icons():
     # 1. Write the HTML template for Edge headless rendering
@@ -55,57 +71,58 @@ def generate_icons():
 </body>
 </html>
 """
-    html_path = os.path.abspath('tool/icon_render.html')
-    with open(html_path, 'w', encoding='utf-8') as f:
-        f.write(html_content)
+    with tempfile.TemporaryDirectory() as tmpdir:
+        html_path = os.path.join(tmpdir, 'icon_render.html')
+        with open(html_path, 'w', encoding='utf-8') as f:
+            f.write(html_content)
 
-    master_path = os.path.abspath('tool/icon_master.png')
-    edge_path = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+        master_path = os.path.join(tmpdir, 'icon_master.png')
+        edge_path = _find_browser()
 
-    cmd = [
-        edge_path,
-        '--headless',
-        '--disable-gpu',
-        '--window-size=1024,1024',
-        f'--screenshot={master_path}',
-        f'file:///{html_path}'
-    ]
-    subprocess.run(cmd, check=True)
-    print("Master rendered:", master_path, os.path.getsize(master_path), "bytes")
+        cmd = [
+            edge_path,
+            '--headless',
+            '--disable-gpu',
+            '--window-size=1024,1024',
+            f'--screenshot={master_path}',
+            f'file:///{html_path}'
+        ]
+        subprocess.run(cmd, check=True)
+        print("Master rendered:", master_path, os.path.getsize(master_path), "bytes")
 
-    # Load master image
-    img = Image.open(master_path).convert('RGBA')
-    # Crop to exact 1024x1024 if edge took browser chrome
-    if img.size != (1024, 1024):
-        img = img.crop((0, 0, 1024, 1024))
+        # Load master image
+        img = Image.open(master_path).convert('RGBA')
+        # Crop to exact 1024x1024 if edge took browser chrome
+        if img.size != (1024, 1024):
+            img = img.crop((0, 0, 1024, 1024))
 
-    # Save to assets/app_icon.png (512x512) and assets/app_icon_1024.png
-    os.makedirs('assets', exist_ok=True)
-    img.save('assets/app_icon_1024.png', 'PNG')
-    img_512 = img.resize((512, 512), Image.Resampling.LANCZOS)
-    img_512.save('assets/app_icon.png', 'PNG')
+        # Save to assets/app_icon.png (512x512) and assets/app_icon_1024.png
+        os.makedirs('assets', exist_ok=True)
+        img.save('assets/app_icon_1024.png', 'PNG')
+        img_512 = img.resize((512, 512), Image.Resampling.LANCZOS)
+        img_512.save('assets/app_icon.png', 'PNG')
 
-    # Output mipmaps for Android: mdpi(48), hdpi(72), xhdpi(96), xxhdpi(144), xxxhdpi(192)
-    densities = {
-        'mipmap-mdpi': 48,
-        'mipmap-hdpi': 72,
-        'mipmap-xhdpi': 96,
-        'mipmap-xxhdpi': 144,
-        'mipmap-xxxhdpi': 192,
-    }
+        # Output mipmaps for Android: mdpi(48), hdpi(72), xhdpi(96), xxhdpi(144), xxxhdpi(192)
+        densities = {
+            'mipmap-mdpi': 48,
+            'mipmap-hdpi': 72,
+            'mipmap-xhdpi': 96,
+            'mipmap-xxhdpi': 144,
+            'mipmap-xxxhdpi': 192,
+        }
 
-    res_dir = 'android/app/src/main/res'
-    for folder, size in densities.items():
-        target_dir = os.path.join(res_dir, folder)
-        os.makedirs(target_dir, exist_ok=True)
-        resized = img.resize((size, size), Image.Resampling.LANCZOS)
-        target_file = os.path.join(target_dir, 'ic_launcher.png')
-        resized.save(target_file, 'PNG')
-        print(f"Generated {target_file} ({size}x{size})")
+        res_dir = 'android/app/src/main/res'
+        for folder, size in densities.items():
+            target_dir = os.path.join(res_dir, folder)
+            os.makedirs(target_dir, exist_ok=True)
+            resized = img.resize((size, size), Image.Resampling.LANCZOS)
+            target_file = os.path.join(target_dir, 'ic_launcher.png')
+            resized.save(target_file, 'PNG')
+            print(f"Generated {target_file} ({size}x{size})")
 
-    # Also generate foreground for adaptive icons
-    # Adaptive foreground canvas is 432x432 (or proportional), with the emblem sized within the safe circle (center 66%)
-    fg_html = """<!DOCTYPE html>
+        # Also generate foreground for adaptive icons
+        # Adaptive foreground canvas is 432x432 (or proportional), with the emblem sized within the safe circle (center 66%)
+        fg_html = """<!DOCTYPE html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -145,46 +162,41 @@ def generate_icons():
 </body>
 </html>
 """
-    fg_html_path = os.path.abspath('tool/icon_fg_render.html')
-    with open(fg_html_path, 'w', encoding='utf-8') as f:
-        f.write(fg_html)
+        fg_html_path = os.path.join(tmpdir, 'icon_fg_render.html')
+        with open(fg_html_path, 'w', encoding='utf-8') as f:
+            f.write(fg_html)
 
-    fg_master_path = os.path.abspath('tool/icon_fg_master.png')
-    cmd = [
-        edge_path,
-        '--headless',
-        '--disable-gpu',
-        '--default-background-color=00000000',
-        '--window-size=1024,1024',
-        f'--screenshot={fg_master_path}',
-        f'file:///{fg_html_path}'
-    ]
-    subprocess.run(cmd, check=True)
+        fg_master_path = os.path.join(tmpdir, 'icon_fg_master.png')
+        cmd = [
+            edge_path,
+            '--headless',
+            '--disable-gpu',
+            '--default-background-color=00000000',
+            '--window-size=1024,1024',
+            f'--screenshot={fg_master_path}',
+            f'file:///{fg_html_path}'
+        ]
+        subprocess.run(cmd, check=True)
 
-    fg_img = Image.open(fg_master_path).convert('RGBA')
-    if fg_img.size != (1024, 1024):
-        fg_img = fg_img.crop((0, 0, 1024, 1024))
+        fg_img = Image.open(fg_master_path).convert('RGBA')
+        if fg_img.size != (1024, 1024):
+            fg_img = fg_img.crop((0, 0, 1024, 1024))
 
-    # Adaptive foreground densities: 108, 162, 216, 324, 432
-    fg_densities = {
-        'mipmap-mdpi': 108,
-        'mipmap-hdpi': 162,
-        'mipmap-xhdpi': 216,
-        'mipmap-xxhdpi': 324,
-        'mipmap-xxxhdpi': 432,
-    }
-    for folder, size in fg_densities.items():
-        target_dir = os.path.join(res_dir, folder)
-        os.makedirs(target_dir, exist_ok=True)
-        resized = fg_img.resize((size, size), Image.Resampling.LANCZOS)
-        target_file = os.path.join(target_dir, 'ic_launcher_foreground.png')
-        resized.save(target_file, 'PNG')
-        print(f"Generated {target_file} ({size}x{size})")
-
-    # Clean up temp html and master images
-    for tmp in [html_path, fg_html_path, master_path, fg_master_path]:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        # Adaptive foreground densities: 108, 162, 216, 324, 432
+        fg_densities = {
+            'mipmap-mdpi': 108,
+            'mipmap-hdpi': 162,
+            'mipmap-xhdpi': 216,
+            'mipmap-xxhdpi': 324,
+            'mipmap-xxxhdpi': 432,
+        }
+        for folder, size in fg_densities.items():
+            target_dir = os.path.join(res_dir, folder)
+            os.makedirs(target_dir, exist_ok=True)
+            resized = fg_img.resize((size, size), Image.Resampling.LANCZOS)
+            target_file = os.path.join(target_dir, 'ic_launcher_foreground.png')
+            resized.save(target_file, 'PNG')
+            print(f"Generated {target_file} ({size}x{size})")
 
     print("All icons successfully generated!")
 

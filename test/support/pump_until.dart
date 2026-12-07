@@ -19,13 +19,3 @@ Future<void> pumpUntil(
   await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
   await tester.pump(const Duration(milliseconds: 10));
 }
-
-/// [pumpUntil] for tests without a [WidgetTester]: waits on real time until [done] holds.
-Future<void> waitUntil(bool Function() done, {Duration timeout = const Duration(seconds: 60)}) async {
-  final limit = DateTime.now().add(timeout);
-  while (!done()) {
-    if (DateTime.now().isAfter(limit)) fail('waitUntil: condition not met within ${timeout.inSeconds} s');
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-  }
-  await Future<void>.delayed(const Duration(milliseconds: 20));
-}

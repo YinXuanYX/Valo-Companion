@@ -211,8 +211,6 @@ void main() {
     }
     samplesUs.sort();
     final medianUs = samplesUs[samplesUs.length ~/ 2];
-    // ignore: avoid_print
-    print('filterMatches 1000-line text query median: $medianUs us');
     expect(medianUs, lessThan(20000));
   });
 
