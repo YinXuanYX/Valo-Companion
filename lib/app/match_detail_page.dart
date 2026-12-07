@@ -290,12 +290,12 @@ class _MatchDetailPageState extends ConsumerState<MatchDetailPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  account?.riotId ?? agent?.name ?? 'Unknown',
+                                  myIndex != null ? account!.riotId : (agent?.name ?? 'Unknown'),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: t.titleMedium,
                                 ),
-                                if (account != null && agent != null)
+                                if (myIndex != null && agent != null)
                                   Text(agent.name, style: t.bodySmall),
                               ],
                             ),

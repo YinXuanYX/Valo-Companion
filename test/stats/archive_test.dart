@@ -282,5 +282,43 @@ void main() {
       expect(lines['m-1']!.detail, DetailState.saved);
       expect(lines['m-2']!.detail, DetailState.none);
     });
+
+    test('rejects path traversal segments in puuid and matchId', () async {
+      final archive = MatchArchive(dir.path, 'puuid-1');
+      expect(await archive.hasDetail('../escape'), isFalse);
+      expect(await archive.loadDetail('a/b'), isNull);
+
+      final raw = jsonDecode(File('test/fixtures/riot/match_details_regulation.json').readAsStringSync())
+          as Map<String, dynamic>;
+      final bad = MatchDetail.fromJson(parseMatchDetail(raw)!.toJson()..['id'] = '../escape')!;
+      expect(() => archive.saveDetail(bad), throwsArgumentError);
+
+      final outside = File('${dir.path}/keep.txt')..writeAsStringSync('keep');
+      await MatchArchive(dir.path, '..').clear();
+      expect(outside.existsSync(), isTrue);
+    });
+
+    test('load skips corrupt index entries without dropping valid matches', () async {
+      final archive = MatchArchive(dir.path, 'puuid-1');
+      await archive.indexFile.parent.create(recursive: true);
+      await archive.indexFile.writeAsString(jsonEncode({
+        'lines': {
+          'ok': _line('ok').toJson(),
+          'bad': {'matchId': 123},
+        },
+        'history': {
+          'competitive': {
+            'fetchedAt': DateTime.utc(2026, 11, 24).toIso8601String(),
+            'ids': ['ok', 99],
+            'starts': [1000, 'bad'],
+          },
+        },
+      }));
+
+      final (lines, history) = await archive.load();
+      expect(lines.keys, ['ok']);
+      expect(history['competitive']!.ids, ['ok']);
+      expect(history['competitive']!.starts, [1000]);
+    });
   });
 }

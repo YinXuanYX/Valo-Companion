@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
 import '../catalog/providers.dart';
+import '../common/diag_log.dart';
 import '../platform.dart';
 import 'client.dart';
+import 'errors.dart';
 
 final riotClientProvider = Provider<RiotClient>((ref) {
   final dio = ref.watch(dioProvider);
@@ -22,15 +24,13 @@ final riotClientProvider = Provider<RiotClient>((ref) {
       SignedIn(:final account) => account,
       _ => throw const SessionExpired(),
     },
-    onResponse: _diag ? _saveDiag : null,
+    onResponse: diagLogEnabled ? _saveDiag : null,
     clientVersion: ({required refresh}) async {
       if (refresh || version == null) version = await _liveClientVersion(dio);
       return version!;
     },
   );
 });
-
-const _diag = bool.fromEnvironment('DIAG');
 
 /// DIAG only: saves each Riot payload as `/sdcard/Android/data/<pkg>/files/diag/<path>.json` so parsers can be
 /// checked against real data with `adb pull` (this phone blocks logcat; release builds aren't debuggable).
@@ -45,6 +45,11 @@ Future<void> _saveDiag(String path, String body) async {
 
 /// The live patch's client version. Riot rejects requests with a stale one after a patch.
 Future<String> _liveClientVersion(Dio dio) async {
-  final r = await dio.get<Map<String, dynamic>>('https://valorant-api.com/v1/version');
+  final Response<Map<String, dynamic>> r;
+  try {
+    r = await dio.get<Map<String, dynamic>>('https://valorant-api.com/v1/version');
+  } on DioException catch (e) {
+    throw RiotNetworkError(e.type.name);
+  }
   return (r.data!['data'] as Map<String, dynamic>)['riotClientVersion'] as String;
 }

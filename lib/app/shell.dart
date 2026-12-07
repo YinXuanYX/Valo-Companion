@@ -66,6 +66,7 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
   @override
   void dispose() {
     _lifecycle.dispose();
+    _curve.dispose();
     _fade.dispose();
     super.dispose();
   }

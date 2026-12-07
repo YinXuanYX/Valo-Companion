@@ -197,6 +197,7 @@ Future<void> backgroundCheck() async {
           .nextRun;
     } finally {
       container.dispose();
+      dio.close();
     }
   } finally {
     await _channel.invokeMethod('done', next?.millisecondsSinceEpoch);

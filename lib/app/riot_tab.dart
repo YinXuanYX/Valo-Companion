@@ -50,6 +50,7 @@ Future<void> refreshResource(BuildContext context, CachedResource<Object> resour
   final messenger = ScaffoldMessenger.of(context);
   try {
     final wait = await resource.refresh();
+    if (!context.mounted) return;
     if (wait != null) {
       messenger.showSnackBar(SnackBar(content: Text('Just refreshed. Try again in ${wait.inSeconds + 1} s.')));
       return;

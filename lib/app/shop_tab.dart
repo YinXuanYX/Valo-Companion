@@ -25,7 +25,10 @@ Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
   await refreshResource(
     context,
     ref.read(shopProvider.notifier),
-    then: () => ref.read(walletProvider.notifier).refresh(),
+    then: () async {
+      if (!context.mounted) return;
+      await ref.read(walletProvider.notifier).refresh();
+    },
   );
   if (!context.mounted) return;
   await ref.read(catalogProvider.notifier).refresh();
@@ -373,6 +376,12 @@ class _CountdownState extends State<_Countdown> {
   }
 
   @override
+  void didUpdateWidget(_Countdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.until != oldWidget.until) _fired = false;
+  }
+
+  @override
   void dispose() {
     _timer.cancel();
     super.dispose();
@@ -383,7 +392,9 @@ class _CountdownState extends State<_Countdown> {
     final left = widget.until.difference(DateTime.now());
     if (left.isNegative && !_fired) {
       _fired = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) => widget.onDone());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onDone();
+      });
     }
     final d = left.isNegative ? Duration.zero : left;
     String two(int n) => n.toString().padLeft(2, '0');

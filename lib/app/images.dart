@@ -22,18 +22,23 @@ class SkinImage extends StatelessWidget {
   Widget build(BuildContext context) {
     // `width: double.infinity` means "fill the row": measure it, since the decode size must be finite.
     if (!width.isFinite) {
-      return LayoutBuilder(builder: (_, c) => SkinImage(this.url, width: c.maxWidth, height: height, fit: fit));
+      return LayoutBuilder(
+        builder: (_, c) => c.maxWidth.isFinite
+            ? SkinImage(this.url, width: c.maxWidth, height: height, fit: fit)
+            : const SizedBox.shrink(),
+      );
     }
     final url = this.url;
     final fallback = SizedBox(width: width, height: height, child: const Icon(Icons.image_not_supported_outlined));
-    if (url == null) return fallback;
+    if (url == null || url.isEmpty) return fallback;
+    final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).round();
     return CachedNetworkImage(
       imageUrl: url,
       cacheManager: skinImageCache,
       width: width,
       height: height,
       fit: fit,
-      memCacheWidth: (width * MediaQuery.devicePixelRatioOf(context)).round(),
+      memCacheWidth: cacheWidth > 0 ? cacheWidth : null,
       fadeInDuration: const Duration(milliseconds: 120),
       placeholder: (_, _) => SizedBox(width: width, height: height),
       errorWidget: (_, _, _) => fallback,

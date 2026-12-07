@@ -67,7 +67,9 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
             onTap: () => _then(sheet, () async {
               final messenger = ScaffoldMessenger.of(context);
               await skinImageCache.emptyCache();
+              if (!context.mounted) return;
               await ref.read(catalogStoreProvider).clear();
+              if (!context.mounted) return;
               ref.invalidate(catalogProvider);
               messenger.showSnackBar(const SnackBar(content: Text('Cache cleared. Re-downloading the catalog…')));
             }),
@@ -133,8 +135,9 @@ Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
       ],
     ),
   );
-  if (!(ok ?? false)) return;
+  if (!(ok ?? false) || !context.mounted) return;
   await ref.read(alertsProvider.notifier).setEnabled(false);
+  if (!context.mounted) return;
   await ref.read(authProvider.notifier).signOut();
 }
 

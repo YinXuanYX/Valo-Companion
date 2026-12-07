@@ -109,6 +109,7 @@ class _EntranceState extends State<Entrance> with SingleTickerProviderStateMixin
   @override
   void dispose() {
     _delay?.cancel();
+    _curve.dispose();
     _c.dispose();
     super.dispose();
   }

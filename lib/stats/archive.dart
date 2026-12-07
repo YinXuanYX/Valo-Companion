@@ -24,15 +24,20 @@ class MatchArchive {
   File get indexFile => File('${dir.path}/index.json');
   File detailFile(String matchId) => File('${dir.path}/details/$matchId.json');
 
+  static bool _isSafeSegment(String s) =>
+      s.isNotEmpty && s != '.' && s != '..' && !s.contains('/') && !s.contains('\\') && !s.contains(':');
+
   static Future<void> _writes = Future.value();
   static Future<void> _migrations = Future.value();
 
   /// Returns whether `<folder>/details/<matchId>.json` exists on disk.
-  Future<bool> hasDetail(String matchId) => detailFile(matchId).exists();
+  Future<bool> hasDetail(String matchId) =>
+      (_isSafeSegment(puuid) && _isSafeSegment(matchId)) ? detailFile(matchId).exists() : Future.value(false);
 
   /// Loads a pruned [MatchDetail] from `<folder>/details/<matchId>.json`.
   /// Returns null when missing, corrupt, or from a different schema version.
   Future<MatchDetail?> loadDetail(String matchId) async {
+    if (!_isSafeSegment(puuid) || !_isSafeSegment(matchId)) return null;
     try {
       return MatchDetail.fromJson(jsonDecode(await detailFile(matchId).readAsString()));
     } on Object {
@@ -41,12 +46,17 @@ class MatchArchive {
   }
 
   /// Writes [detail] atomically to `<folder>/details/<matchId>.json`.
-  Future<void> saveDetail(MatchDetail detail) =>
-      _enqueueWrite(() => writeJsonAtomically(detailFile(detail.matchId), detail.toJson()));
+  Future<void> saveDetail(MatchDetail detail) {
+    if (!_isSafeSegment(puuid) || !_isSafeSegment(detail.matchId)) {
+      throw ArgumentError('Invalid archive path segment');
+    }
+    return _enqueueWrite(() => writeJsonAtomically(detailFile(detail.matchId), detail.toJson()));
+  }
 
   /// Loads saved match lines and queue history from `<folder>/index.json`.
   /// Returns empty maps when the file is missing or corrupt.
   Future<(Map<String, MatchLine>, Map<String, QueueHistory>)> load() async {
+    if (!_isSafeSegment(puuid)) return (<String, MatchLine>{}, <String, QueueHistory>{});
     try {
       return _decodeIndex(jsonDecode(await indexFile.readAsString()));
     } on Object {
@@ -55,12 +65,16 @@ class MatchArchive {
   }
 
   /// Merges [lines] and [history] with what is already on disk and writes `<folder>/index.json` atomically.
-  Future<void> save(Map<String, MatchLine> lines, Map<String, QueueHistory> history) =>
-      _enqueueWrite(() => _mergeAndWrite(lines, history, incomingWins: true));
+  Future<void> save(Map<String, MatchLine> lines, Map<String, QueueHistory> history) {
+    if (!_isSafeSegment(puuid)) {
+      throw ArgumentError.value(puuid, 'puuid', 'Invalid archive path segment');
+    }
+    return _enqueueWrite(() => _mergeAndWrite(lines, history, incomingWins: true));
+  }
 
   /// Deletes the entire account folder `<filesDir>/match_archive/<puuid>/`.
   Future<void> clear() => _enqueueWrite(() async {
-        if (puuid.isEmpty || puuid == '.' || puuid == '..') return;
+        if (!_isSafeSegment(puuid)) return;
         final d = dir;
         if (await d.exists()) await d.delete(recursive: true);
       });
@@ -84,7 +98,7 @@ class MatchArchive {
   static Future<void> _runMigration(File file, String filesDir) async {
     if (!await file.exists()) return;
     final cached = await JsonCache(file).read();
-    if (cached != null && cached.owner.isNotEmpty && cached.data is Map) {
+    if (cached != null && _isSafeSegment(cached.owner) && cached.data is Map) {
       try {
         final (lines, history) = _decodeIndex(cached.data);
         if (lines.isNotEmpty || history.isNotEmpty) {
@@ -148,7 +162,11 @@ class MatchArchive {
         final key = entry.key;
         final value = entry.value;
         if (key is String && value is Map) {
-          lines[key] = MatchLine.fromJson(value is Map<String, dynamic> ? value : value.cast<String, dynamic>());
+          try {
+            lines[key] = MatchLine.fromJson(value is Map<String, dynamic> ? value : value.cast<String, dynamic>());
+          } on Object {
+            // Skip unreadable entry rather than discarding the rest of the archive.
+          }
         }
       }
     }
@@ -169,7 +187,7 @@ class MatchArchive {
           history[key] = QueueHistory(
             fetchedAt: fetchedAt,
             ids: idsRaw is List ? [for (final id in idsRaw) if (id is String) id] : const [],
-            starts: startsRaw is List ? [for (final n in startsRaw) (n as num).toInt()] : const [],
+            starts: startsRaw is List ? [for (final n in startsRaw) if (n is num) n.toInt()] : const [],
           );
         }
       }

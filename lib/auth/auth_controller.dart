@@ -89,11 +89,18 @@ class AuthController extends Notifier<Session> {
     }
     switch (outcome) {
       case Reauthed(:final tokens):
-        final entitlements = await fetchEntitlementsToken(ref.read(dioProvider), tokens.accessToken);
+        if (state is! SignedIn) throw const SessionExpired();
+        final String entitlements;
+        try {
+          entitlements = await fetchEntitlementsToken(ref.read(dioProvider), tokens.accessToken);
+        } on DioException catch (e) {
+          throw ReauthUnavailable(e.type.name);
+        }
+        if (state is! SignedIn) throw const SessionExpired();
         return _tokens = _authTokens(tokens, entitlements);
       case LoginRequired():
         _tokens = null;
-        state = Expired(current.account);
+        if (state is SignedIn) state = Expired(current.account);
         throw const SessionExpired();
       case ReauthFailed(:final reason):
         throw ReauthUnavailable(reason);

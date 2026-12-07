@@ -42,7 +42,7 @@ class RevealsController extends AsyncNotifier<Map<String, DateTime>> {
     };
     final next = {...?state.value, for (final k in keys) k: until};
     state = AsyncData(next);
-    if (owner == null) return;
+    if (owner == null || next.isEmpty) return;
     final latest = next.values.reduce((a, b) => a.isAfter(b) ? a : b);
     try {
       await _cache.write(CacheEntry(

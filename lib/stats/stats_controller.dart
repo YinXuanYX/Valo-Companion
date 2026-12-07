@@ -181,7 +181,7 @@ class StatsController extends AsyncNotifier<StatsView?> {
       targetIds = ids.take(targetCount).toList();
     } else if (act != null) {
       targetIds = <String>[];
-      for (var i = 0; i < ids.length; i++) {
+      for (var i = 0; i < ids.length && i < starts.length; i++) {
         final startDt = DateTime.fromMillisecondsSinceEpoch(starts[i], isUtc: true);
         if (!startDt.isBefore(act.start) && startDt.isBefore(act.end)) {
           targetIds.add(ids[i]);
@@ -336,7 +336,8 @@ class StatsController extends AsyncNotifier<StatsView?> {
     }
     _forceHistoryRefetch = true;
     state = const AsyncLoading<StatsView?>();
-    state = await AsyncValue.guard(build);
+    final next = await AsyncValue.guard(build);
+    if (ref.mounted) state = next;
     return null;
   }
 

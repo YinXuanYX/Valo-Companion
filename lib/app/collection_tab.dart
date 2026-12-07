@@ -71,6 +71,7 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
       onRefresh: () async {
         if (session is! SignedIn) return;
         await refreshResource(context, ref.read(ownedProvider.notifier), then: () async {
+          if (!context.mounted) return;
           await ref.read(pricesProvider.notifier).refresh();
         });
       },
@@ -406,6 +407,7 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
 
   Future<bool> _ensureNotifications(ScaffoldMessengerState messenger) async {
     final allowed = await requestNotifications();
+    if (!mounted) return false;
     ref.invalidate(notificationsAllowedProvider);
     if (!allowed) {
       messenger.showSnackBar(SnackBar(
@@ -422,7 +424,10 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     final notify = (ref.read(alertsProvider).value ?? const AlertsState()).notify;
     setState(() => _busy = true);
     try {
-      if (on && notify) await _ensureNotifications(messenger);
+      if (on && notify) {
+        await _ensureNotifications(messenger);
+        if (!mounted) return;
+      }
       await ref.read(alertsProvider.notifier).setEnabled(on);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -435,6 +440,7 @@ class _AlertsCardState extends ConsumerState<_AlertsCard> {
     setState(() => _busy = true);
     try {
       if (on && !await _ensureNotifications(messenger)) return;
+      if (!mounted) return;
       await ref.read(alertsProvider.notifier).setNotify(on);
     } finally {
       if (mounted) setState(() => _busy = false);

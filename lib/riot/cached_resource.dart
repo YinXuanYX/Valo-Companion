@@ -46,8 +46,13 @@ abstract class CachedResource<T> extends AsyncNotifier<T?> {
     final cached = await _cache.read();
     final expires = cached?.expiresAt;
     if (cached != null && cached.owner == session.account.puuid.value && (expires == null || _now().isBefore(expires))) {
-      _fetchedAt = cached.fetchedAt;
-      return parse(cached.data, cached.fetchedAt);
+      try {
+        final parsed = parse(cached.data, cached.fetchedAt);
+        _fetchedAt = cached.fetchedAt;
+        return parsed;
+      } on Object {
+        // Corrupt cached payload: fall through and re-fetch.
+      }
     }
     return _fetch();
   }
@@ -58,10 +63,12 @@ abstract class CachedResource<T> extends AsyncNotifier<T?> {
     if (state.value != null && last != null) {
       final since = _now().difference(last);
       if (since < cooldown) return cooldown - since;
-      state = AsyncData(await _fetch());
+      final next = await _fetch();
+      if (ref.mounted) state = AsyncData(next);
     } else {
       state = const AsyncLoading();
-      state = await AsyncValue.guard(_fetch);
+      final next = await AsyncValue.guard(_fetch);
+      if (ref.mounted) state = next;
     }
     return null;
   }

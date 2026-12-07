@@ -58,4 +58,12 @@ void main() {
   test('the same skin in the daily shop and the Night Market is flipped separately', () {
     expect(dailyRevealKey('x'), isNot(nightRevealKey('x')));
   });
+
+  test('reveal with no keys while empty is a no-op', () async {
+    signInAs('p1');
+    final c = launch();
+    await c.read(revealsProvider.future);
+    await c.read(revealsProvider.notifier).reveal(const [], DateTime(2026, 11, 25));
+    expect(c.read(revealsProvider).value, isEmpty);
+  });
 }

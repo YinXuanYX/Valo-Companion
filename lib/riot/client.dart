@@ -86,7 +86,8 @@ class RiotClient {
       final text = r.data ?? '';
       diag('pd $shortPath: $status @${sw.elapsedMilliseconds}');
       if (status >= 200 && status < 300) {
-        unawaited(onResponse?.call(path, text));
+        final cb = onResponse;
+        if (cb != null) unawaited(cb(path, text).catchError((Object _) {}));
         return text.isEmpty ? null : jsonDecode(text);
       }
       switch (status) {

@@ -928,11 +928,14 @@ class _CareerBodyState extends ConsumerState<_CareerBody> {
                   bottomTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
+                      interval: 1,
                       reservedSize: 22,
-                      getTitlesWidget: (val, meta) => Text(
-                        'M${val.toInt() + 1}',
-                        style: const TextStyle(fontFamily: body, color: Palette.muted, fontSize: 10),
-                      ),
+                      getTitlesWidget: (val, meta) => val == val.roundToDouble()
+                          ? Text(
+                              'M${val.toInt() + 1}',
+                              style: const TextStyle(fontFamily: body, color: Palette.muted, fontSize: 10),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ),
                 ),

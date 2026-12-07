@@ -51,7 +51,7 @@ Future<void> showAccessoryPreview(BuildContext context, Accessory item, {require
     builder: (context) => Dialog(
       backgroundColor: Palette.panel,
       shape: const CutCornerBorder(cut: 18, side: BorderSide(color: Palette.line)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           SkinImage(item.icon, width: double.infinity, height: 320),

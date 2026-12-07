@@ -20,8 +20,11 @@ class HiddenReauth extends ChangeNotifier {
     final sw = Stopwatch()..start();
     diag('reauth: start');
 
+    late final Timer timer;
+
     void finish(ReauthOutcome outcome) {
       if (done.isCompleted) return;
+      timer.cancel();
       diag('reauth: ${outcome.runtimeType} after ${sw.elapsedMilliseconds} ms');
       done.complete(outcome);
       _pending = null;
@@ -53,7 +56,7 @@ class HiddenReauth extends ChangeNotifier {
       ))
       ..loadRequest(authorizeUrl);
     notifyListeners();
-    Timer(timeout, () => finish(const ReauthFailed('timed out')));
+    timer = Timer(timeout, () => finish(const ReauthFailed('timed out')));
     return done.future;
   }
 }

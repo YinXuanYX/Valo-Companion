@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../common/account_cache.dart';
+import '../common/diag_log.dart';
 import '../riot/cached_resource.dart';
 import '../riot/client.dart';
 import 'model.dart';
@@ -17,7 +18,7 @@ class ShopController extends CachedResource<Shop> {
 
   @override
   Future<Object?> fetchRaw(RiotClient client) async {
-    storefrontRequests.add(DateTime.now());
+    if (diagLogEnabled) storefrontRequests.add(DateTime.now());
     return client.postRead('/store/v3/storefront/{puuid}');
   }
 

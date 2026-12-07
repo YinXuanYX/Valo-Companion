@@ -10,7 +10,7 @@ import '../auth/riot_auth.dart';
 /// the app only catches the opt_in redirect and never sees a password.
 Future<void> signIn(BuildContext context, WidgetRef ref) async {
   final tokens = await Navigator.of(context).push<RiotTokens>(MaterialPageRoute(builder: (_) => const _LoginPage()));
-  if (tokens == null) return;
+  if (tokens == null || !context.mounted) return;
   try {
     await ref.read(authProvider.notifier).completeLogin(tokens);
   } on Object {
@@ -39,7 +39,7 @@ class _LoginPageState extends State<_LoginPage> {
     super.initState();
     void check(String? url) {
       final tokens = url == null ? null : parseRedirect(url);
-      if (tokens == null || _caught) return;
+      if (tokens == null || _caught || !mounted) return;
       _caught = true;
       Navigator.of(context).pop(tokens);
     }

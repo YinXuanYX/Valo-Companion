@@ -28,11 +28,13 @@ Future<void> openProfile(BuildContext context) => Navigator.of(context).push(Pag
       reverseTransitionDuration: const Duration(milliseconds: 340),
       pageBuilder: (_, _, _) => const ProfilePage(),
       transitionsBuilder: (_, anim, _, child) {
-        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        final curved = anim.drive(CurveTween(curve: Curves.easeOutCubic));
         return FadeTransition(
           opacity: curved,
           child: SlideTransition(
-            position: Tween(begin: const Offset(0, 0.04), end: Offset.zero).animate(curved),
+            position: anim.drive(
+              Tween(begin: const Offset(0, 0.04), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic)),
+            ),
             child: child,
           ),
         );
@@ -62,8 +64,11 @@ class ProfilePage extends ConsumerWidget {
               context,
               ref.read(profileProvider.notifier),
               then: () async {
+                if (!context.mounted) return;
                 await ref.read(walletProvider.notifier).refresh();
+                if (!context.mounted) return;
                 await ref.read(loadoutProvider.notifier).refresh();
+                if (!context.mounted) return;
                 if (catalog != null) await ref.read(statsProvider(defaultStatsQuery(catalog, DateTime.now())).notifier).refresh();
               },
             ),

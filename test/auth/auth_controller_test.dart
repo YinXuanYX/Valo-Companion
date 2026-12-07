@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -137,5 +138,26 @@ void main() {
     expect(accountFile.existsSync(), isFalse);
     expect(cookieClears, 1);
     expect(container().read(authProvider), isA<SignedOut>()); // and after a restart
+  });
+
+  test('signOut during an in-flight reauth is not overwritten by LoginRequired', () async {
+    final gate = Completer<ReauthOutcome>();
+    final c = ProviderContainer(overrides: [
+      filesDirProvider.overrideWithValue(dir.path),
+      dioProvider.overrideWithValue(http.dio()),
+      accountFileProvider.overrideWithValue(accountFile),
+      reauthProvider.overrideWithValue(() => gate.future),
+      clearCookiesProvider.overrideWithValue(() async => cookieClears++),
+      clockProvider.overrideWithValue(() => now),
+    ]);
+    addTearDown(c.dispose);
+    await c.read(authProvider.notifier).completeLogin(riot('A1'));
+    now = now.add(const Duration(hours: 2));
+
+    final pending = c.read(authProvider.notifier).tokens();
+    await c.read(authProvider.notifier).signOut();
+    gate.complete(const LoginRequired());
+    await expectLater(pending, throwsA(isA<SessionExpired>()));
+    expect(c.read(authProvider), isA<SignedOut>());
   });
 }
