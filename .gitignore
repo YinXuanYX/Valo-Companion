@@ -51,3 +51,13 @@ app.*.map.json
 **/android/build/
 
 /apks/
+
+# Local planning, PRD, and research docs
+/docs/
+*PRD*.md
+*prd*.md
+*PLAN*.md
+*plan*.md
+RESEARCH*.md
+research*.md
+
