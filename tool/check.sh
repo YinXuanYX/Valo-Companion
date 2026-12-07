@@ -2,7 +2,7 @@
 # Analyze + test with a real exit code. Prints only the summary lines, but never masks a failure
 # (piping `flutter test` into `tail` once let a red run through to a commit).
 set -u
-FLUTTER="${FLUTTER:-/c/src/flutter/bin/flutter}"
+FLUTTER="${FLUTTER:-$(command -v flutter 2>/dev/null || echo /c/src/flutter/bin/flutter)}"
 # One log dir per run, so checks in other worktrees can't overwrite this run's logs.
 LOGS=$(mktemp -d "${TMPDIR:-/tmp}/valo-check.XXXXXX")
 "$FLUTTER" analyze >"$LOGS/analyze.log" 2>&1; a=$?
