@@ -262,7 +262,7 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final store = CatalogStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
+    final store = _CountingStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
     final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
@@ -282,6 +282,7 @@ void main() {
     expect(find.text('NEW BUNDLE'), findsOneWidget);
     expect(find.text('GRAVE MATTERS'), findsNothing);
 
+    await pumpUntil(tester, () => store.finished >= 1);
     publishPatchWithGraveMatters(http);
     now = now.add(const Duration(seconds: 5));
     await tester.fling(find.byType(ListView).first, const Offset(0, 300), 1000);
@@ -307,7 +308,7 @@ void main() {
     await seedCatalogWithoutGraveMatters(tester, catalogDir, now);
     final account = writeAccount();
     final http = FakeHttp(shopRoutes(_graveMattersStorefront(catalog, includeUnknownSkin: true), laggedBundles: true));
-    final store = CatalogStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
+    final store = _CountingStore(catalogDir, await cdnHoldingOldVersion(tester, http), clock: () => now);
     final container = realContainer(http, catalogDir, () => now, account, catalogStore: store);
 
     await tester.runAsync(() => Future.wait([
@@ -327,6 +328,7 @@ void main() {
     expect(find.text('NEW BUNDLE'), findsOneWidget);
     expect(find.text('GRAVE MATTERS'), findsNothing);
 
+    await pumpUntil(tester, () => store.finished >= 1);
     now = now.add(const Duration(minutes: 6));
     publishPatchWithGraveMatters(http);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
