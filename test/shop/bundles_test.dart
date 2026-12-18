@@ -4,11 +4,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:valo_companion/app/flip_card.dart';
-import 'package:valo_companion/app/shop_tab.dart';
+import 'package:valo_companion/app/night_market.dart';
+import 'package:valo_companion/app/ui.dart' show grouped;
 import 'package:valo_companion/auth/auth_controller.dart';
 import 'package:valo_companion/common/providers.dart';
 import 'package:valo_companion/riot/wallet.dart';
+import 'package:valo_companion/shop/reveals.dart';
 import 'package:valo_companion/shop/model.dart';
 
 import '../catalog/parse_test.dart' show fixtureData, named, parse;
@@ -150,8 +151,12 @@ void main() {
     expect(market.expiresAt, _fetched.add(const Duration(days: 3)));
   });
 
-  testWidgets('an unseen Night Market card starts face down and flips on tap', (tester) async {
-    final market = parseShop({..._storefront(), 'BonusStore': _bonusStore()}, fetchedAt: _fetched).nightMarket!;
+  /// Cards are found by their semantics label, so the caller disposes the returned handle.
+  Future<SemanticsHandle> pumpSection(WidgetTester tester, NightMarket market) async {
+    final semantics = tester.ensureSemantics();
+    tester.view.physicalSize = const Size(400 * 3, 860 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final dir = Directory.systemTemp.createTempSync('night_test');
     addTearDown(() => deleteTempDir(dir));
     await tester.pumpWidget(ProviderScope(
@@ -164,15 +169,108 @@ void main() {
       ),
     ));
     await tester.pump();
-    expect(find.text(FlipCard.hint), findsOneWidget); // only the first offer is unseen
+    return semantics;
+  }
+
+  /// The reveal loops its sky forever, so it never settles: step through a fixed stretch instead.
+  Future<void> play(WidgetTester tester, Duration d) async {
+    for (var t = Duration.zero; t < d; t += const Duration(milliseconds: 50)) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  testWidgets('a sealed Night Market opens into the reveal; a tapped card shows its skin and discounted price',
+      (tester) async {
+    final market = parseShop({..._storefront(), 'BonusStore': _bonusStore()}, fetchedAt: _fetched).nightMarket!;
+    final semantics = await pumpSection(tester, market);
+    expect(find.text('1 OF 6 STILL SEALED'), findsOneWidget); // only the first offer is unseen
     expect(find.text('ALTITUDE ODIN'), findsNothing);
 
-    await tester.tap(find.text(FlipCard.hint));
-    await tester.pumpAndSettle();
-    expect(find.text(FlipCard.hint), findsNothing);
-    expect(find.text('ALTITUDE ODIN'), findsOneWidget);
+    await tester.tap(find.text('OPEN THE MARKET'));
+    await play(tester, const Duration(seconds: 3));
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsOneWidget);
+    expect(find.text('ALTITUDE ODIN'), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel(NightMarketReveal.sealedLabel));
+    await play(tester, const Duration(seconds: 3));
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsNothing);
+    expect(find.text('ALTITUDE ODIN'), findsNWidgets(2), reason: 'its card, and the tally names it the best deal');
     expect(find.text('740'), findsOneWidget);
     expect(find.text('1,275'), findsOneWidget); // the old price, struck through
-    expect(find.text('-42%'), findsOneWidget);
+    expect(find.text('-42%'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('DONE'));
+    await play(tester, const Duration(seconds: 1));
+    expect(find.text('OPEN THE MARKET'), findsNothing, reason: 'the flip is remembered, so the gate is gone');
+    expect(find.text('ALTITUDE ODIN'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('an opened Night Market replays its reveal from the savings strip without remembering it',
+      (tester) async {
+    final parsed = parseShop({..._storefront(), 'BonusStore': _bonusStore()}, fetchedAt: _fetched).nightMarket!;
+    final market = NightMarket(
+      offers: [
+        for (final o in parsed.offers) NightMarketOffer(offerId: o.offerId, basePrice: o.basePrice, price: o.price, seen: true),
+      ],
+      expiresAt: parsed.expiresAt,
+    );
+    final semantics = await pumpSection(tester, market);
+    expect(find.text('OPEN THE MARKET'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.replay));
+    await play(tester, const Duration(seconds: 3));
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsNWidgets(6));
+
+    expect(find.text('TAP A CARD'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel(NightMarketReveal.sealedLabel).first);
+    await tester.pump();
+    expect(find.text('5 SEALED'), findsOneWidget, reason: 'the count drops on the tap, not when the flip ends');
+    await play(tester, const Duration(seconds: 3));
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsNWidgets(5));
+    final container = ProviderScope.containerOf(tester.element(find.byType(NightMarketReveal)));
+    expect(container.read(revealsProvider).value, isEmpty);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('reveal all opens every sealed card, then tallies what the market saves', (tester) async {
+    final parsed = parseShop({..._storefront(), 'BonusStore': _bonusStore()}, fetchedAt: _fetched).nightMarket!;
+    final market = NightMarket(
+      offers: [
+        for (final o in parsed.offers) NightMarketOffer(offerId: o.offerId, basePrice: o.basePrice, price: o.price, seen: false),
+      ],
+      expiresAt: parsed.expiresAt,
+    );
+    final saving = market.offers.fold(0, (sum, o) => sum + o.basePrice - o.price);
+    final semantics = await pumpSection(tester, market);
+    expect(find.text('6 SEALED OFFERS'), findsOneWidget);
+
+    await tester.tap(find.text('OPEN THE MARKET'));
+    await play(tester, const Duration(seconds: 3));
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsNWidgets(6));
+    expect(find.text('DONE'), findsNothing);
+
+    await tester.tap(find.text(NightMarketReveal.revealAll));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('REVEALING · 6 LEFT'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text(NightMarketReveal.revealAll), findsNothing, reason: 'the button steps aside while cards open');
+    var lastLeft = 6;
+    for (var t = 0; t < 120; t++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      final counter = find.textContaining('LEFT');
+      if (counter.evaluate().isEmpty) continue;
+      final left = int.parse(RegExp(r'(\d+) LEFT').firstMatch((tester.widget<Text>(counter.first)).data!)!.group(1)!);
+      expect(left, inInclusiveRange(1, lastLeft), reason: 'counts down and never reads 0 LEFT');
+      lastLeft = left;
+    }
+    expect(find.bySemanticsLabel(NightMarketReveal.sealedLabel), findsNothing);
+    expect(find.text('ALTITUDE ODIN'), findsNWidgets(2), reason: 'its card, and the tally names it the best deal');
+    expect(find.text('DONE'), findsOneWidget);
+    expect(find.text(grouped(saving)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
   });
 }

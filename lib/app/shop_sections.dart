@@ -19,6 +19,35 @@ String timeLeft(DateTime until) {
   return '${math.max(1, d.inMinutes)}m';
 }
 
+/// A small dark capsule with a clock, for countdowns.
+class TimerPill extends StatelessWidget {
+  const TimerPill({super.key, required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: const ShapeDecoration(
+        color: Palette.panel,
+        shape: CutCornerBorder(cut: 6, side: BorderSide(color: Palette.line)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
+        const SizedBox(width: 6),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 13,
+                letterSpacing: 0.8,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+        ),
+      ]),
+    );
+  }
+}
+
 const kindLabels = {
   ItemKind.skin: 'Skin',
   ItemKind.chroma: 'Variant',
