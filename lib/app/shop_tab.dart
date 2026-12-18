@@ -15,6 +15,7 @@ import 'accessory_preview.dart';
 import 'diag.dart';
 import 'flip_card.dart';
 import 'images.dart';
+import 'night_market.dart';
 import 'riot_tab.dart';
 import 'shop_sections.dart';
 import 'skin_inspector.dart';
@@ -104,7 +105,7 @@ class _ShopViewState extends ConsumerState<_ShopView> {
                   ]),
                 ),
         ),
-        _cardGrid([
+        cardGrid([
           for (final (i, offer) in shop.daily.indexed)
             _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value)), wishlist),
         ]),
@@ -152,40 +153,11 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         color: tierColor(skin, fallback: Palette.red),
         onReveal: () => ref.read(revealsProvider.notifier).reveal([key], widget.shop.dailyExpiresAt),
         onTapFront: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
-        front: skinFront(skin, price: VpPrice(price: offer.vp), badge: starred ? _wishlistTag : null, highlight: starred),
+        front: skinFront(skin, price: VpPrice(price: offer.vp), badge: starred ? wishlistTag : null, highlight: starred),
       ),
     );
   }
 }
-
-/// Two shop cards per row, portrait like the game's.
-Widget _cardGrid(List<Widget> cards) => GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: EdgeInsets.zero,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      childAspectRatio: 0.8,
-      children: cards,
-    );
-
-Color tierColor(Skin? skin, {Color fallback = Palette.muted}) => skin?.tier == null ? fallback : Color(skin!.tier!.argb);
-
-const _wishlistTag = Tag('★ WISHLIST', color: Palette.red);
-
-/// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
-Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlight = false}) => CardFront(
-      tierColor: tierColor(skin),
-      tierIcon: skin?.tier?.icon == null ? null : SkinImage(skin!.tier!.icon, width: 22, height: 22),
-      image: skin == null
-          ? const Icon(Icons.new_releases_outlined, size: 40, color: Palette.muted)
-          : SkinImage(skin.icon, width: double.infinity, height: 84),
-      name: skin?.name ?? 'New skin',
-      price: price,
-      badge: badge,
-      highlight: highlight,
-    );
 
 /// "PRIME VANDAL IS IN YOUR SHOP" above the daily offers, with a red edge like a skin row's tier edge.
 class _WishlistBanner extends StatelessWidget {
@@ -220,66 +192,6 @@ class _WishlistBanner extends StatelessWidget {
   }
 }
 
-class NightMarketSection extends ConsumerWidget {
-  const NightMarketSection({super.key, required this.market, required this.catalog, this.wishlist = const {}});
-  final NightMarket market;
-  final Catalog? catalog;
-  final Set<SkinId> wishlist;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = this.catalog;
-    final reveals = ref.watch(revealsProvider).value ?? const {};
-    bool revealed(NightMarketOffer o) => o.seen || reveals.containsKey(nightRevealKey(o.offerId.value));
-    final hidden = [for (final o in market.offers) if (!revealed(o)) nightRevealKey(o.offerId.value)];
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Entrance(
-        index: 1,
-        child: SectionTitle('Night Market', accent: Palette.night, trailing: TimerPill(label: timeLeft(market.expiresAt))),
-      ),
-      if (hidden.length > 1)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: () => ref.read(revealsProvider.notifier).reveal(hidden, market.expiresAt),
-            icon: const Icon(Icons.flip, size: 18),
-            label: const Text('REVEAL ALL'),
-          ),
-        ),
-      _cardGrid([
-        for (final (i, o) in market.offers.indexed)
-          () {
-            final skin = catalog?.skins[catalog.levelToSkin[o.offerId]];
-            final starred = skin != null && wishlist.contains(skin.id);
-            final key = nightRevealKey(o.offerId.value);
-            final discount = Tag('-${o.discountPercent}%', color: Palette.night);
-            return Entrance(
-              index: 2 + i,
-              child: FlipCard(
-                key: ValueKey(key),
-                revealed: revealed(o),
-                batchIndex: i,
-                color: tierColor(skin, fallback: Palette.night),
-                onReveal: () => ref.read(revealsProvider.notifier).reveal([key], market.expiresAt),
-                onTapFront: skin == null || catalog == null
-                    ? null
-                    : () => showSkinInspector(context, skin, catalog, priceVp: o.price),
-                front: skinFront(
-                  skin,
-                  price: VpPrice(price: o.price, base: o.basePrice),
-                  badge: starred
-                      ? Wrap(alignment: WrapAlignment.end, spacing: 4, runSpacing: 4, children: [_wishlistTag, discount])
-                      : discount,
-                  highlight: starred,
-                ),
-              ),
-            );
-          }(),
-      ]),
-    ]);
-  }
-}
-
 /// The Kingdom Credits store: player cards, sprays, buddies, titles and flex items, priced in KC.
 class AccessorySection extends StatelessWidget {
   const AccessorySection({super.key, required this.store, required this.catalog});
@@ -294,7 +206,7 @@ class AccessorySection extends StatelessWidget {
         index: 1,
         child: SectionTitle('Accessories', accent: Palette.teal, trailing: TimerPill(label: timeLeft(store.expiresAt))),
       ),
-      _cardGrid([
+      cardGrid([
         for (final (i, o) in store.offers.indexed)
           () {
             final shown = catalog == null ? null : describeItem(catalog, o.kind, o.itemId);
@@ -323,35 +235,6 @@ class AccessorySection extends StatelessWidget {
           }(),
       ]),
     ]);
-  }
-}
-
-/// A small dark capsule with a clock, for countdowns.
-class TimerPill extends StatelessWidget {
-  const TimerPill({super.key, required this.label});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: const ShapeDecoration(
-        color: Palette.panel,
-        shape: CutCornerBorder(cut: 6, side: BorderSide(color: Palette.line)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
-        const SizedBox(width: 6),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: 13,
-                letterSpacing: 0.8,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-        ),
-      ]),
-    );
   }
 }
 

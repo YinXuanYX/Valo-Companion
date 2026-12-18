@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../catalog/model.dart';
+import 'images.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -107,7 +109,7 @@ class _FlipCardState extends State<FlipCard> with TickerProviderStateMixin {
                   transform: Matrix4.rotationY(math.pi),
                   child: Stack(fit: StackFit.expand, children: [
                     widget.front,
-                    if (_glow.isAnimating) _Sweep(progress: _glow.value),
+                    if (_glow.isAnimating) CardSweep(progress: _glow.value),
                   ]),
                 )
               : back;
@@ -135,8 +137,8 @@ class _FlipCardState extends State<FlipCard> with TickerProviderStateMixin {
 }
 
 /// A band of light that crosses the front once, right after it turns up.
-class _Sweep extends StatelessWidget {
-  const _Sweep({required this.progress});
+class CardSweep extends StatelessWidget {
+  const CardSweep({super.key, required this.progress});
   final double progress;
 
   @override
@@ -381,3 +383,32 @@ class VpPrice extends StatelessWidget {
     ]);
   }
 }
+
+/// Two shop cards per row, portrait like the game's.
+Widget cardGrid(List<Widget> cards) => GridView.count(
+      crossAxisCount: 2,
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: EdgeInsets.zero,
+      mainAxisSpacing: 12,
+      crossAxisSpacing: 12,
+      childAspectRatio: 0.8,
+      children: cards,
+    );
+
+Color tierColor(Skin? skin, {Color fallback = Palette.muted}) => skin?.tier == null ? fallback : Color(skin!.tier!.argb);
+
+const wishlistTag = Tag('★ WISHLIST', color: Palette.red);
+
+/// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
+Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlight = false}) => CardFront(
+      tierColor: tierColor(skin),
+      tierIcon: skin?.tier?.icon == null ? null : SkinImage(skin!.tier!.icon, width: 22, height: 22),
+      image: skin == null
+          ? const Icon(Icons.new_releases_outlined, size: 40, color: Palette.muted)
+          : SkinImage(skin.icon, width: double.infinity, height: 84),
+      name: skin?.name ?? 'New skin',
+      price: price,
+      badge: badge,
+      highlight: highlight,
+    );
