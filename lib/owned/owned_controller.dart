@@ -18,10 +18,10 @@ class OwnedController extends CachedResource<Owned> {
 
   @override
   Future<Object?> fetchRaw(RiotClient client) async {
-    final (levels, chromas) = await (
+    final [levels, chromas] = await Future.wait([
       client.get('/store/v1/entitlements/{puuid}/$skinLevelType'),
       client.get('/store/v1/entitlements/{puuid}/$chromaType'),
-    ).wait;
+    ]);
     return {'levels': levels, 'chromas': chromas};
   }
 
@@ -32,19 +32,19 @@ class OwnedController extends CachedResource<Owned> {
   DateTime? expiresAt(Owned value, DateTime fetchedAt) => null;
 }
 
-/// Owned player cards, sprays and flex, kept until a refresh (pull to refresh on Catalog). Three read-only GETs,
-/// sent together, and only once the Catalog shows one of those kinds.
+/// Owned player cards, sprays, flex, buddies and titles, kept until a refresh (pull to refresh on Catalog or Shop).
+/// Five read-only GETs, sent together, and only once the Catalog shows one of those kinds or a shop bundle holds
+/// one.
 class OwnedAccessoriesController extends CachedResource<OwnedAccessories> {
   @override
   String get cacheName => AccountCache.ownedAccessories.file;
 
   @override
   Future<Object?> fetchRaw(RiotClient client) async {
-    final kinds = accessoryTypes.entries.toList();
     final bodies = await Future.wait([
-      for (final e in kinds) client.get('/store/v1/entitlements/{puuid}/${e.value.typeId}'),
+      for (final kind in accessoryItemKinds) client.get('/store/v1/entitlements/{puuid}/${kind.typeId}'),
     ]);
-    return {for (final (i, e) in kinds.indexed) e.key.name: bodies[i]};
+    return {for (final (i, kind) in accessoryItemKinds.indexed) kind.name: bodies[i]};
   }
 
   @override

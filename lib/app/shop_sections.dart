@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
 import '../shop/model.dart';
+import '../shop/ownership.dart';
 import 'flip_card.dart';
 import 'images.dart';
 import 'skin_inspector.dart';
@@ -61,9 +62,10 @@ const kindLabels = {
 
 /// A featured bundle: its banner art, the total, and a strip of what's inside.
 class BundleSection extends StatelessWidget {
-  const BundleSection({super.key, required this.bundle, required this.catalog});
+  const BundleSection({super.key, required this.bundle, required this.catalog, this.ownership = ShopOwnership.none});
   final FeaturedBundle bundle;
   final Catalog? catalog;
+  final ShopOwnership ownership;
 
   static final _patchPattern = RegExp(r'release-(\d+\.\d+)');
 
@@ -79,6 +81,8 @@ class BundleSection extends StatelessWidget {
     final art = catalog?.bundles[bundle.assetId];
     final t = Theme.of(context).textTheme;
     final pct = bundle.totalBase == 0 ? 0 : (100 * (bundle.totalBase - bundle.totalDiscounted) / bundle.totalBase).round();
+    final ownedCount = ownedItemCount(bundle, ownership);
+    final ownedState = bundleOwnership(bundle, ownership);
     return Card(
       clipBehavior: Clip.antiAlias,
       shape: const CutCornerBorder(cut: 18, side: BorderSide(color: Palette.line)),
@@ -112,10 +116,17 @@ class BundleSection extends StatelessWidget {
             ],
             Positioned(
               left: 14,
+              right: 14,
               top: 12,
-              child: Row(children: [
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
                 const Tag('FEATURED', color: Palette.red),
-                if (pct > 0) ...[const SizedBox(width: 6), Tag('-$pct%', color: Palette.bone, foreground: Palette.ink)],
+                if (ownedState == BundleOwnership.all)
+                  const Tag(OwnedLabel.text, color: Palette.success, foreground: Palette.ink)
+                else ...[
+                  if (pct > 0) Tag('-$pct%', color: Palette.bone, foreground: Palette.ink),
+                  if (ownedState == BundleOwnership.partial)
+                    Tag('$ownedCount/${bundle.items.length} ${OwnedLabel.text}', color: Palette.success, foreground: Palette.ink),
+                ],
               ]),
             ),
             Positioned(
@@ -135,12 +146,20 @@ class BundleSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
           child: Row(children: [
             VpPrice(price: bundle.totalDiscounted, base: bundle.totalBase, size: 18),
-            const Spacer(),
-            const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
-            const SizedBox(width: 4),
-            Text(
-              [timeLeft(bundle.expiresAt), if (bundle.wholesaleOnly) 'bundle only'].join(' · '),
-              style: t.bodySmall,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                const Icon(Icons.timer_outlined, size: 14, color: Palette.muted),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    [timeLeft(bundle.expiresAt), if (bundle.wholesaleOnly) 'bundle only'].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.bodySmall,
+                  ),
+                ),
+              ]),
             ),
           ]),
         ),
@@ -151,7 +170,7 @@ class BundleSection extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
             itemCount: bundle.items.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
-            itemBuilder: (context, i) => _BundleItemTile(item: bundle.items[i], catalog: catalog),
+            itemBuilder: (context, i) => _BundleItemTile(item: bundle.items[i], catalog: catalog, ownership: ownership),
           ),
         ),
       ]),
@@ -160,19 +179,30 @@ class BundleSection extends StatelessWidget {
 }
 
 class _BundleItemTile extends StatelessWidget {
-  const _BundleItemTile({required this.item, required this.catalog});
+  const _BundleItemTile({required this.item, required this.catalog, required this.ownership});
   final BundleItem item;
   final Catalog? catalog;
+  final ShopOwnership ownership;
 
   @override
   Widget build(BuildContext context) {
     final catalog = this.catalog;
     final shown = catalog == null ? null : describeItem(catalog, item.kind, item.itemId);
     final skin = item.kind == ItemKind.skin ? catalog?.skins[catalog.levelToSkin[SkinLevelId(item.itemId)]] : null;
+    final owned = ownership.owns(item.kind, item.itemId);
     final t = Theme.of(context).textTheme;
-    final accent = skin?.tier == null ? Palette.line : Color(skin!.tier!.argb).withValues(alpha: 0.6);
+    final accent = skin?.tier == null ? Palette.line : Color(skin!.tier!.argb).withValues(alpha: owned ? 0.3 : 0.6);
+    final art = SkinImage(shown?.icon, width: 116, height: 52);
     return Pressable(
-      onTap: skin == null ? null : () => showSkinInspector(context, skin, catalog!, priceVp: item.discountedPrice),
+      onTap: skin == null
+          ? null
+          : () => showSkinInspector(
+                context,
+                skin,
+                catalog!,
+                priceVp: owned ? null : item.discountedPrice,
+                owned: ownership.skin(skin),
+              ),
       child: Container(
         width: 132,
         padding: const EdgeInsets.all(8),
@@ -181,7 +211,7 @@ class _BundleItemTile extends StatelessWidget {
           shape: CutCornerBorder(cut: 10, side: BorderSide(color: accent)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Center(child: SkinImage(shown?.icon, width: 116, height: 52))),
+          Expanded(child: Center(child: owned ? Opacity(opacity: 0.45, child: art) : art)),
           Text(
             shown?.name ?? 'New ${kindLabels[item.kind]!.toLowerCase()}',
             maxLines: 1,
@@ -193,7 +223,7 @@ class _BundleItemTile extends StatelessWidget {
             style: t.labelSmall?.copyWith(fontSize: 9),
           ),
           const SizedBox(height: 4),
-          VpPrice(price: item.discountedPrice, base: item.basePrice, size: 12),
+          owned ? const OwnedLabel(size: 12) : VpPrice(price: item.discountedPrice, base: item.basePrice, size: 12),
         ]),
       ),
     );

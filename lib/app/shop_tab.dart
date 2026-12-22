@@ -7,8 +7,10 @@ import '../catalog/model.dart';
 import '../catalog/providers.dart';
 import '../collection/alerts.dart';
 import '../collection/wishlist.dart';
+import '../owned/owned_controller.dart';
 import '../riot/wallet.dart';
 import '../shop/model.dart';
+import '../shop/ownership.dart';
 import '../shop/reveals.dart';
 import '../shop/shop_controller.dart';
 import 'accessory_preview.dart';
@@ -28,7 +30,11 @@ Future<void> refreshShop(BuildContext context, WidgetRef ref) async {
     ref.read(shopProvider.notifier),
     then: () async {
       if (!context.mounted) return;
-      await ref.read(walletProvider.notifier).refresh();
+      await Future.wait([
+        ref.read(walletProvider.notifier).refresh(),
+        ref.read(ownedProvider.notifier).refresh(),
+        if (ref.read(ownedAccessoriesProvider.exists)) ref.read(ownedAccessoriesProvider.notifier).refresh(),
+      ]);
     },
   );
   if (!context.mounted) return;
@@ -69,12 +75,13 @@ class _ShopViewState extends ConsumerState<_ShopView> {
     // Wait for the remembered flips (a tiny local file) so a revealed card never flips again on launch.
     final reveals = ref.watch(revealsProvider).value;
     if (reveals == null) return const SizedBox.shrink();
+    final ownership = ref.watch(shopOwnershipProvider);
     final hidden = [
       for (final o in shop.daily)
         if (!reveals.containsKey(dailyRevealKey(o.offerId.value))) dailyRevealKey(o.offerId.value),
     ];
     final wishlist = ref.watch(wishlistProvider).value ?? const {};
-    final hits = catalog == null ? const <WishlistHit>[] : wishlistHits(shop, wishlist, catalog);
+    final hits = catalog == null ? const <WishlistHit>[] : wishlistHits(shop, wishlist, catalog, ownership: ownership);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -107,15 +114,15 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         ),
         cardGrid([
           for (final (i, offer) in shop.daily.indexed)
-            _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value)), wishlist),
+            _dailyCard(i, offer, catalog, reveals.containsKey(dailyRevealKey(offer.offerId.value)), wishlist, ownership),
         ]),
         if (shop.accessories case final store? when store.offers.isNotEmpty) ...[
           const SizedBox(height: 28),
-          AccessorySection(store: store, catalog: catalog),
+          AccessorySection(store: store, catalog: catalog, ownership: ownership),
         ],
         if (shop.nightMarket case final market?) ...[
           const SizedBox(height: 28),
-          NightMarketSection(market: market, catalog: catalog, wishlist: wishlist),
+          NightMarketSection(market: market, catalog: catalog, wishlist: wishlist, ownership: ownership),
         ],
         if (shop.bundles.isNotEmpty) ...[
           const SizedBox(height: 28),
@@ -123,7 +130,10 @@ class _ShopViewState extends ConsumerState<_ShopView> {
           for (final (i, b) in shop.bundles.indexed)
             Entrance(
               index: 3 + i,
-              child: Padding(padding: const EdgeInsets.only(bottom: 14), child: BundleSection(bundle: b, catalog: catalog)),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: BundleSection(bundle: b, catalog: catalog, ownership: ownership),
+              ),
             ),
         ],
         if (diagEnabled)
@@ -140,9 +150,17 @@ class _ShopViewState extends ConsumerState<_ShopView> {
     );
   }
 
-  Widget _dailyCard(int i, DailyOffer offer, Catalog? catalog, bool revealed, Set<SkinId> wishlist) {
+  Widget _dailyCard(
+    int i,
+    DailyOffer offer,
+    Catalog? catalog,
+    bool revealed,
+    Set<SkinId> wishlist,
+    ShopOwnership ownership,
+  ) {
     final skin = catalog?.skins[catalog.levelToSkin[offer.offerId]];
-    final starred = skin != null && wishlist.contains(skin.id);
+    final owned = ownership.ownsOffer(offer.offerId);
+    final starred = !owned && skin != null && wishlist.contains(skin.id);
     final key = dailyRevealKey(offer.offerId.value);
     return Entrance(
       index: i,
@@ -152,8 +170,22 @@ class _ShopViewState extends ConsumerState<_ShopView> {
         batchIndex: i,
         color: tierColor(skin, fallback: Palette.red),
         onReveal: () => ref.read(revealsProvider.notifier).reveal([key], widget.shop.dailyExpiresAt),
-        onTapFront: skin == null || catalog == null ? null : () => showSkinInspector(context, skin, catalog, priceVp: offer.vp),
-        front: skinFront(skin, price: VpPrice(price: offer.vp), badge: starred ? wishlistTag : null, highlight: starred),
+        onTapFront: skin == null || catalog == null
+            ? null
+            : () => showSkinInspector(
+                  context,
+                  skin,
+                  catalog,
+                  priceVp: owned ? null : offer.vp,
+                  owned: ownership.skin(skin),
+                ),
+        front: skinFront(
+          skin,
+          price: VpPrice(price: offer.vp),
+          badge: starred ? wishlistTag : null,
+          highlight: starred,
+          owned: owned,
+        ),
       ),
     );
   }
@@ -194,9 +226,10 @@ class _WishlistBanner extends StatelessWidget {
 
 /// The Kingdom Credits store: player cards, sprays, buddies, titles and flex items, priced in KC.
 class AccessorySection extends StatelessWidget {
-  const AccessorySection({super.key, required this.store, required this.catalog});
+  const AccessorySection({super.key, required this.store, required this.catalog, this.ownership = ShopOwnership.none});
   final AccessoryStore store;
   final Catalog? catalog;
+  final ShopOwnership ownership;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +262,7 @@ class AccessorySection extends StatelessWidget {
                   name: shown?.name ?? 'New ${label.toLowerCase()}',
                   price: CurrencyAmount(Currency.kc, o.kc, size: 14),
                   badge: Tag(label.toUpperCase(), color: Palette.panelHigh),
+                  owned: ownership.owns(o.kind, o.itemId),
                 ),
               ),
             );

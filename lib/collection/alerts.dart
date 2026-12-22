@@ -7,6 +7,7 @@ import '../common/json_cache.dart';
 import '../common/providers.dart';
 import '../platform.dart';
 import '../shop/model.dart';
+import '../shop/ownership.dart';
 import '../shop/shop_controller.dart';
 import 'history.dart';
 
@@ -23,12 +24,19 @@ final class WishlistHit {
   final String key;
 }
 
-/// Daily and Night Market offers whose skin is on the wishlist.
-List<WishlistHit> wishlistHits(Shop shop, Set<SkinId> wishlist, Catalog c) {
-  Skin? starred(SkinLevelId id) => switch (c.skins[c.levelToSkin[id]]) {
-        final s? when wishlist.contains(s.id) => s,
-        _ => null,
-      };
+/// Daily and Night Market offers whose skin is on the wishlist (and not already owned).
+List<WishlistHit> wishlistHits(
+  Shop shop,
+  Set<SkinId> wishlist,
+  Catalog c, {
+  ShopOwnership ownership = ShopOwnership.none,
+}) {
+  Skin? starred(SkinLevelId id) => ownership.ownsOffer(id)
+      ? null
+      : switch (c.skins[c.levelToSkin[id]]) {
+          final s? when wishlist.contains(s.id) => s,
+          _ => null,
+        };
   final dailyEnd = rotationKey(shop.dailyExpiresAt).toIso8601String();
   final market = shop.nightMarket;
   return [

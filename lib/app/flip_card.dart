@@ -284,7 +284,8 @@ class _BackPainter extends CustomPainter {
 }
 
 /// The face-up side shared by daily and Night Market cards: a wash of the tier colour behind the skin.
-/// [highlight] (a wishlist skin) swaps the tier border for a red glow.
+/// [highlight] (a wishlist skin) swaps the tier border for a red glow. [owned] (already in the account's
+/// collection) dims the art, swaps the price for [OwnedLabel] and drops the badge and highlight.
 class CardFront extends StatelessWidget {
   const CardFront({
     super.key,
@@ -295,6 +296,7 @@ class CardFront extends StatelessWidget {
     required this.price,
     this.badge,
     this.highlight = false,
+    this.owned = false,
   });
   final Color tierColor;
   final Widget? tierIcon;
@@ -302,23 +304,24 @@ class CardFront extends StatelessWidget {
   final String name;
   final Widget price;
   final Widget? badge;
-  final bool highlight;
+  final bool highlight, owned;
 
   @override
   Widget build(BuildContext context) {
+    final glow = highlight && !owned;
     return DecoratedBox(
       decoration: ShapeDecoration(
         shape: _cardShape.copyWith(
-          side: highlight
+          side: glow
               ? const BorderSide(color: Palette.red, width: 1.6)
-              : BorderSide(color: tierColor.withValues(alpha: 0.7), width: 1.2),
+              : BorderSide(color: tierColor.withValues(alpha: owned ? 0.3 : 0.7), width: 1.2),
         ),
-        shadows: [if (highlight) BoxShadow(color: Palette.red.withValues(alpha: 0.45), blurRadius: 16, spreadRadius: 1)],
+        shadows: [if (glow) BoxShadow(color: Palette.red.withValues(alpha: 0.45), blurRadius: 16, spreadRadius: 1)],
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           stops: const [0, 0.65, 1],
-          colors: [Color.lerp(tierColor, Palette.panel, 0.55)!, Palette.panel, Palette.deep],
+          colors: [Color.lerp(tierColor, Palette.panel, owned ? 0.8 : 0.55)!, Palette.panel, Palette.deep],
         ),
       ),
       child: Padding(
@@ -327,9 +330,9 @@ class CardFront extends StatelessWidget {
           Row(children: [
             SizedBox(width: 22, height: 22, child: tierIcon),
             const SizedBox(width: 8),
-            Expanded(child: Align(alignment: Alignment.centerRight, child: badge)),
+            Expanded(child: Align(alignment: Alignment.centerRight, child: owned ? null : badge)),
           ]),
-          Expanded(child: Center(child: image)),
+          Expanded(child: Center(child: owned ? Opacity(opacity: 0.45, child: image) : image)),
           Text(
             name.toUpperCase(),
             maxLines: 2,
@@ -337,10 +340,30 @@ class CardFront extends StatelessWidget {
             style: Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 13, height: 1.15, letterSpacing: 0.6),
           ),
           const SizedBox(height: 6),
-          price,
+          owned ? const OwnedLabel() : price,
         ]),
       ),
     );
+  }
+}
+
+/// Where the price goes for an item the account already owns, as the game shows it.
+class OwnedLabel extends StatelessWidget {
+  const OwnedLabel({super.key, this.size = 14});
+  final double size;
+
+  static const text = 'OWNED';
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.check_circle, size: size, color: Palette.success),
+      const SizedBox(width: 5),
+      Text(
+        text,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Palette.success, fontSize: size, letterSpacing: 0.8),
+      ),
+    ]);
   }
 }
 
@@ -401,7 +424,8 @@ Color tierColor(Skin? skin, {Color fallback = Palette.muted}) => skin?.tier == n
 const wishlistTag = Tag('★ WISHLIST', color: Palette.red);
 
 /// The face-up side of a shop card for [skin] (or a placeholder when the catalog doesn't know it yet).
-Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlight = false}) => CardFront(
+Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlight = false, bool owned = false}) =>
+    CardFront(
       tierColor: tierColor(skin),
       tierIcon: skin?.tier?.icon == null ? null : SkinImage(skin!.tier!.icon, width: 22, height: 22),
       image: skin == null
@@ -411,4 +435,5 @@ Widget skinFront(Skin? skin, {required Widget price, Widget? badge, bool highlig
       price: price,
       badge: badge,
       highlight: highlight,
+      owned: owned,
     );

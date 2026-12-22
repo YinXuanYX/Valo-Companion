@@ -16,6 +16,7 @@ import '../owned/model.dart';
 import '../owned/owned_controller.dart';
 import '../platform.dart';
 import '../shop/model.dart';
+import '../shop/ownership.dart';
 import '../shop/shop_controller.dart';
 import 'flip_card.dart';
 import 'images.dart';
@@ -127,10 +128,12 @@ class _CollectionTabState extends ConsumerState<CollectionTab> {
         )),
       ];
     }
-    final hits = shop == null ? const <WishlistHit>[] : wishlistHits(shop, starred, catalog);
+    final owned = ref.watch(ownedProvider).value;
+    final hits = shop == null
+        ? const <WishlistHit>[]
+        : wishlistHits(shop, starred, catalog, ownership: ShopOwnership(owned: owned));
     final hitBySkin = {for (final h in hits) h.skin.id: h};
     final seen = history?.sightings(catalog) ?? const {};
-    final owned = ref.watch(ownedProvider).value;
     final ownedBySkin = {for (final o in owned == null ? const <OwnedSkin>[] : ownedSkins(owned, catalog)) o.skin.id: o};
     skins.sort((a, b) {
       final inShop = (hitBySkin.containsKey(a.id) ? 0 : 1).compareTo(hitBySkin.containsKey(b.id) ? 0 : 1);

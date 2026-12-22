@@ -4,11 +4,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:valo_companion/app/flip_card.dart';
 import 'package:valo_companion/app/night_market.dart';
 import 'package:valo_companion/app/ui.dart' show grouped;
 import 'package:valo_companion/auth/auth_controller.dart';
+import 'package:valo_companion/catalog/model.dart';
 import 'package:valo_companion/common/providers.dart';
+import 'package:valo_companion/owned/model.dart';
 import 'package:valo_companion/riot/wallet.dart';
+import 'package:valo_companion/shop/ownership.dart';
 import 'package:valo_companion/shop/reveals.dart';
 import 'package:valo_companion/shop/model.dart';
 
@@ -152,7 +156,12 @@ void main() {
   });
 
   /// Cards are found by their semantics label, so the caller disposes the returned handle.
-  Future<SemanticsHandle> pumpSection(WidgetTester tester, NightMarket market) async {
+  Future<SemanticsHandle> pumpSection(
+    WidgetTester tester,
+    NightMarket market, {
+    Set<SkinId> wishlist = const {},
+    ShopOwnership ownership = ShopOwnership.none,
+  }) async {
     final semantics = tester.ensureSemantics();
     tester.view.physicalSize = const Size(400 * 3, 860 * 3);
     tester.view.devicePixelRatio = 3;
@@ -165,7 +174,11 @@ void main() {
         accountFileProvider.overrideWithValue(File('${dir.path}/account.json')),
       ],
       child: MaterialApp(
-        home: Scaffold(body: SingleChildScrollView(child: NightMarketSection(market: market, catalog: catalog))),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NightMarketSection(market: market, catalog: catalog, wishlist: wishlist, ownership: ownership),
+          ),
+        ),
       ),
     ));
     await tester.pump();
@@ -270,6 +283,39 @@ void main() {
     expect(find.text('ALTITUDE ODIN'), findsNWidgets(2), reason: 'its card, and the tally names it the best deal');
     expect(find.text('DONE'), findsOneWidget);
     expect(find.text(grouped(saving)), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('an owned Night Market offer shows OWNED in grid and reveal and is excluded from savings', (tester) async {
+    final parsed = parseShop({..._storefront(), 'BonusStore': _bonusStore()}, fetchedAt: _fetched).nightMarket!;
+    final market = NightMarket(
+      offers: [
+        for (final o in parsed.offers) NightMarketOffer(offerId: o.offerId, basePrice: o.basePrice, price: o.price, seen: true),
+      ],
+      expiresAt: parsed.expiresAt,
+    );
+    final odin = named(catalog, 'Altitude Odin');
+    final ownership = ShopOwnership(owned: Owned(levels: {odin.levels.first.id}, chromas: const {}));
+    final unownedSaving = market.offers.skip(1).fold(0, (sum, o) => sum + o.basePrice - o.price);
+
+    final semantics = await pumpSection(tester, market, wishlist: {odin.id}, ownership: ownership);
+    await play(tester, const Duration(seconds: 1));
+    expect(find.byType(OwnedLabel), findsOneWidget);
+    expect(find.text('-42%'), findsNothing);
+    expect(find.text('★ WISHLIST'), findsNothing);
+    expect(find.text('BEST -40%'), findsOneWidget);
+    expect(find.text(grouped(unownedSaving)), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.replay));
+    await play(tester, const Duration(seconds: 3));
+    await tester.tap(find.text(NightMarketReveal.revealAll));
+    await play(tester, const Duration(seconds: 6));
+
+    expect(find.byType(OwnedLabel), findsOneWidget);
+    expect(find.text('DONE'), findsOneWidget);
+    expect(find.text(grouped(unownedSaving)), findsOneWidget);
+    expect(find.text('-42%'), findsNothing);
     expect(tester.takeException(), isNull);
     semantics.dispose();
   });

@@ -116,7 +116,7 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
 
   Widget _accessories(BuildContext context, Catalog catalog, AccessoryKind kind) {
     final signedIn = ref.watch(authProvider) is SignedIn;
-    final owned = signedIn ? ref.watch(ownedAccessoriesProvider).value?.byKind[kind] : null;
+    final owned = signedIn ? ref.watch(ownedAccessoriesProvider).value?.of(kind) : null;
     final items = queryAccessories(catalog, kind, _filter.search, owned: owned, filter: _filter.owned);
     final (label, plural) = _kindNames[kind]!;
     return _pullToRefresh(signedIn ? ref.read(ownedAccessoriesProvider.notifier) : null, CustomScrollView(physics: const AlwaysScrollableScrollPhysics(), slivers: [

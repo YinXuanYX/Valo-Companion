@@ -58,16 +58,57 @@ void main() {
     expect(WeaponCategory.values.last, WeaponCategory.melee);
   });
 
-  test('owned cards, sprays and flex are read per kind from their own entitlements', () {
+  test('ownedSkinOf returns unlocked levels and chromas for one skin, or null when unowned', () {
+    final o = owned();
+    final vandal = ownedSkinOf(o, rgx)!;
+    expect(vandal.levelsOwned, hasLength(3));
+    expect(vandal.ownsChroma(rgx.chromas[0]), isTrue);
+    expect(vandal.ownsChroma(rgx.chromas[1]), isFalse);
+    expect(vandal.ownsChroma(rgx.chromas[2]), isTrue);
+    expect(ownedSkinOf(o, named(catalog, 'Immortalized Vandal')), isNull);
+  });
+
+  test('owned cards, sprays, flex, buddies and titles are read per kind in both response shapes', () {
     final owned = parseOwnedAccessories({
-      'cards': entitlements(ItemKind.card.typeId, ['card-1']),
-      'sprays': entitlements(ItemKind.spray.typeId, ['spray-1', 'spray-2']),
+      'card': entitlements(ItemKind.card.typeId, ['card-1']),
+      'spray': entitlements(ItemKind.spray.typeId, ['spray-1', 'spray-2']),
       'flex': entitlements(ItemKind.flex.typeId, const []),
+      'buddy': entitlements(ItemKind.buddy.typeId, ['buddy-level-1']),
+      'title': {
+        'EntitlementsByTypes': [
+          entitlements(ItemKind.title.typeId, ['title-1']),
+        ],
+      },
     });
     expect(owned.byKind, {
-      AccessoryKind.cards: {'card-1'},
-      AccessoryKind.sprays: {'spray-1', 'spray-2'},
-      AccessoryKind.flex: <String>{},
+      ItemKind.card: {'card-1'},
+      ItemKind.spray: {'spray-1', 'spray-2'},
+      ItemKind.flex: <String>{},
+      ItemKind.buddy: {'buddy-level-1'},
+      ItemKind.title: {'title-1'},
     });
+    expect(owned.of(AccessoryKind.cards), {'card-1'});
+    expect(owned.of(AccessoryKind.sprays), {'spray-1', 'spray-2'});
+    expect(owned.of(AccessoryKind.flex), isEmpty);
+  });
+
+  test('an older accessory cache missing newly added kinds fails to parse so it refetches', () {
+    expect(
+      () => parseOwnedAccessories({
+        'cards': entitlements(ItemKind.card.typeId, ['card-1']),
+        'sprays': entitlements(ItemKind.spray.typeId, const []),
+        'flex': entitlements(ItemKind.flex.typeId, const []),
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => parseOwnedAccessories({
+        'card': entitlements(ItemKind.card.typeId, ['card-1']),
+        'spray': entitlements(ItemKind.spray.typeId, const []),
+        'flex': entitlements(ItemKind.flex.typeId, const []),
+        'buddy': entitlements(ItemKind.buddy.typeId, const []),
+      }),
+      throwsFormatException,
+    );
   });
 }

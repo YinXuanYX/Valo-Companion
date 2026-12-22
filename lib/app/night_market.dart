@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../catalog/model.dart';
 import '../shop/model.dart';
+import '../shop/ownership.dart';
 import '../shop/reveals.dart';
 import 'flip_card.dart';
 import 'shop_sections.dart';
@@ -27,27 +28,30 @@ const _moon = Color(0xFFE9E1FF);
 
 /// One Night Market offer resolved against the catalog: what its card shows and how loudly it opens.
 final class _Slot {
-  _Slot(this.offer, this.skin, Set<SkinId> wishlist) : wishlisted = skin != null && wishlist.contains(skin.id);
+  _Slot(this.offer, this.skin, Set<SkinId> wishlist, {this.owned = false})
+      : wishlisted = !owned && skin != null && wishlist.contains(skin.id);
   final NightMarketOffer offer;
   final Skin? skin;
-  final bool wishlisted;
+  final bool wishlisted, owned;
 
   String get key => nightRevealKey(offer.offerId.value);
   Color get color => tierColor(skin, fallback: Palette.night);
 
   /// The colour the card charges, bursts and glows in: wishlist red, else its tier.
   Color get revealColor => wishlisted ? Palette.red : color;
-  int get saving => offer.basePrice - offer.price;
+  int get saving => owned ? 0 : offer.basePrice - offer.price;
 
-  /// 0..4, the rarity rank. A wishlist skin always gets the loudest reveal.
-  int get intensity => wishlisted ? 4 : skin?.tier?.rank ?? 0;
+  /// 0..4, the rarity rank. A wishlist skin always gets the loudest reveal; an owned one gets the quietest.
+  int get intensity => owned ? 0 : (wishlisted ? 4 : skin?.tier?.rank ?? 0);
 
-  /// Orders the reveal: rarer first by tier, then by discount.
-  int get loudness => intensity * 100 + offer.discountPercent;
+  /// Orders the reveal: rarer first by tier, then by discount. Owned slots go first so the finale lands on an
+  /// unowned skin when there is one.
+  int get loudness => owned ? -1 : intensity * 100 + offer.discountPercent;
 }
 
-List<_Slot> _slots(NightMarket market, Catalog? catalog, Set<SkinId> wishlist) => [
-  for (final o in market.offers) _Slot(o, catalog?.skins[catalog.levelToSkin[o.offerId]], wishlist),
+List<_Slot> _slots(NightMarket market, Catalog? catalog, Set<SkinId> wishlist, ShopOwnership ownership) => [
+  for (final o in market.offers)
+    _Slot(o, catalog?.skins[catalog.levelToSkin[o.offerId]], wishlist, owned: ownership.ownsOffer(o.offerId)),
 ];
 
 bool _isOpen(_Slot s, Map<String, DateTime> reveals) => s.offer.seen || reveals.containsKey(s.key);
@@ -64,22 +68,30 @@ Widget _front(_Slot s, {bool animate = false}) {
         ? Wrap(alignment: WrapAlignment.end, spacing: 4, runSpacing: 4, children: [wishlistTag, tag])
         : tag,
     highlight: s.wishlisted,
+    owned: s.owned,
   );
 }
 
 /// The Night Market in the shop tab: a sealed gate into the reveal while any card is face down, then the
 /// opened cards with what they save.
 class NightMarketSection extends ConsumerWidget {
-  const NightMarketSection({super.key, required this.market, required this.catalog, this.wishlist = const {}});
+  const NightMarketSection({
+    super.key,
+    required this.market,
+    required this.catalog,
+    this.wishlist = const {},
+    this.ownership = ShopOwnership.none,
+  });
   final NightMarket market;
   final Catalog? catalog;
   final Set<SkinId> wishlist;
+  final ShopOwnership ownership;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = this.catalog;
     final reveals = ref.watch(revealsProvider).value ?? const {};
-    final slots = _slots(market, catalog, wishlist);
+    final slots = _slots(market, catalog, wishlist, ownership);
     final sealed = slots.where((s) => !_isOpen(s, reveals)).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -102,8 +114,14 @@ class NightMarketSection extends ConsumerWidget {
                   child: _Gate(
                     sealed: sealed,
                     total: slots.length,
-                    onOpen: (origin) =>
-                        openNightMarket(context, market: market, catalog: catalog, wishlist: wishlist, origin: origin),
+                    onOpen: (origin) => openNightMarket(
+                      context,
+                      market: market,
+                      catalog: catalog,
+                      wishlist: wishlist,
+                      ownership: ownership,
+                      origin: origin,
+                    ),
                   ),
                 )
               : Column(
@@ -113,12 +131,14 @@ class NightMarketSection extends ConsumerWidget {
                     Entrance(
                       index: 2,
                       child: _SavingsStrip(
-                        slots,
+                        market: market,
+                        ownership: ownership,
                         onReplay: (origin) => openNightMarket(
                           context,
                           market: market,
                           catalog: catalog,
                           wishlist: wishlist,
+                          ownership: ownership,
                           origin: origin,
                           replay: true,
                         ),
@@ -131,7 +151,13 @@ class NightMarketSection extends ConsumerWidget {
                           child: Pressable(
                             onTap: s.skin == null || catalog == null
                                 ? null
-                                : () => showSkinInspector(context, s.skin!, catalog, priceVp: s.offer.price),
+                                : () => showSkinInspector(
+                                      context,
+                                      s.skin!,
+                                      catalog,
+                                      priceVp: s.owned ? null : s.offer.price,
+                                      owned: ownership.skin(s.skin!),
+                                    ),
                             child: _front(s),
                           ),
                         ),
@@ -144,17 +170,17 @@ class NightMarketSection extends ConsumerWidget {
   }
 }
 
-/// "SAVES 3,210 VP · BEST -42%" above the opened cards. Tapping it replays the reveal.
+/// "SAVES 3,210 VP · BEST -42%" above the opened cards, leaving owned slots out. Tapping it replays the reveal.
 class _SavingsStrip extends StatelessWidget {
-  const _SavingsStrip(this.slots, {required this.onReplay});
-  final List<_Slot> slots;
+  const _SavingsStrip({required this.market, required this.ownership, required this.onReplay});
+  final NightMarket market;
+  final ShopOwnership ownership;
   final ValueChanged<Offset> onReplay;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final best = slots.map((s) => s.offer.discountPercent).fold(0, math.max);
-    final saving = slots.fold(0, (sum, s) => sum + s.saving);
+    final (:saving, :bestDiscount, :allOwned) = nightMarketSavings(market, ownership);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Pressable(
@@ -173,11 +199,16 @@ class _SavingsStrip extends StatelessWidget {
             children: [
               Container(width: 3, color: Palette.night),
               const SizedBox(width: 12),
-              Text('SAVES', style: text.labelMedium?.copyWith(color: Palette.muted)),
-              const SizedBox(width: 8),
-              CurrencyAmount(Currency.vp, saving, size: 15, animate: true),
-              const Spacer(),
-              Text('BEST -$best%', style: text.labelLarge?.copyWith(color: Palette.night)),
+              if (allOwned) ...[
+                Text('ALL OWNED', style: text.labelLarge?.copyWith(color: Palette.success)),
+                const Spacer(),
+              ] else ...[
+                Text('SAVES', style: text.labelMedium?.copyWith(color: Palette.muted)),
+                const SizedBox(width: 8),
+                CurrencyAmount(Currency.vp, saving, size: 15, animate: true),
+                const Spacer(),
+                Text('BEST -$bestDiscount%', style: text.labelLarge?.copyWith(color: Palette.night)),
+              ],
               const SizedBox(width: 10),
               const Icon(Icons.replay, size: 18, color: Palette.night, semanticLabel: 'Replay the reveal'),
               const SizedBox(width: 12),
@@ -356,6 +387,7 @@ Future<void> openNightMarket(
   required NightMarket market,
   required Catalog? catalog,
   Set<SkinId> wishlist = const {},
+  ShopOwnership ownership = ShopOwnership.none,
   Offset origin = Offset.zero,
   bool replay = false,
 }) {
@@ -363,7 +395,8 @@ Future<void> openNightMarket(
     PageRouteBuilder<void>(
       transitionDuration: const Duration(milliseconds: 440),
       reverseTransitionDuration: const Duration(milliseconds: 420),
-      pageBuilder: (_, _, _) => NightMarketReveal(market: market, catalog: catalog, wishlist: wishlist, replay: replay),
+      pageBuilder: (_, _, _) =>
+          NightMarketReveal(market: market, catalog: catalog, wishlist: wishlist, ownership: ownership, replay: replay),
       transitionsBuilder: (context, animation, _, child) {
         final t = Curves.easeOutCubic.transform(animation.value);
         if (t == 1) return child;
@@ -443,11 +476,13 @@ class NightMarketReveal extends ConsumerStatefulWidget {
     required this.market,
     required this.catalog,
     this.wishlist = const {},
+    this.ownership = ShopOwnership.none,
     this.replay = false,
   });
   final NightMarket market;
   final Catalog? catalog;
   final Set<SkinId> wishlist;
+  final ShopOwnership ownership;
 
   /// Deal every card face down again, for the show. Nothing is remembered.
   final bool replay;
@@ -478,7 +513,7 @@ class _NightMarketRevealState extends ConsumerState<NightMarketReveal> with Tick
   });
   final _fxClock = ValueNotifier(Duration.zero);
   final _bursts = <_Burst>[];
-  late final List<_Slot> _slotList = _slots(widget.market, widget.catalog, widget.wishlist);
+  late final List<_Slot> _slotList = _slots(widget.market, widget.catalog, widget.wishlist, widget.ownership);
   final _delays = <String, Duration>{};
 
   /// Face-up cards; the reveals provider only persists them.
@@ -777,7 +812,13 @@ class _NightMarketRevealState extends ConsumerState<NightMarketReveal> with Tick
                       dimmed: _spotlight != null && _spotlight != s.key,
                       onTapFront: s.skin == null || widget.catalog == null
                           ? null
-                          : () => showSkinInspector(context, s.skin!, widget.catalog!, priceVp: s.offer.price),
+                          : () => showSkinInspector(
+                                context,
+                                s.skin!,
+                                widget.catalog!,
+                                priceVp: s.owned ? null : s.offer.price,
+                                owned: widget.ownership.skin(s.skin!),
+                              ),
                     ),
                   ),
                 ),
@@ -970,7 +1011,10 @@ class _Summary extends StatelessWidget {
                         const SizedBox(height: 4),
                         Row(
                           children: [
-                            Tag('-${best.offer.discountPercent}%', color: best.revealColor, foreground: Palette.ink),
+                            if (best.owned)
+                              const Tag(OwnedLabel.text, color: Palette.success, foreground: Palette.ink)
+                            else
+                              Tag('-${best.offer.discountPercent}%', color: best.revealColor, foreground: Palette.ink),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(

@@ -40,17 +40,29 @@ const accessoryTypes = {
   AccessoryKind.flex: ItemKind.flex,
 };
 
-/// Owned player card, spray and flex ids. Riot's entitlements use the same ids as the catalog.
+/// Every non-weapon kind whose ownership is fetched: the Catalog's cards, sprays and flex, plus the buddies and
+/// titles that shop bundles and the Kingdom Credits store sell.
+const accessoryItemKinds = [ItemKind.card, ItemKind.spray, ItemKind.flex, ItemKind.buddy, ItemKind.title];
+
+/// Owned accessory ids per kind. Riot's entitlements use the same ids as the storefront and the catalog (a buddy
+/// by its buddy-level id).
 final class OwnedAccessories {
   const OwnedAccessories(this.byKind);
-  final Map<AccessoryKind, Set<String>> byKind;
+  final Map<ItemKind, Set<String>> byKind;
+
+  Set<String>? of(AccessoryKind kind) => byKind[accessoryTypes[kind]];
 }
 
-/// [raw] holds one entitlements response per kind, keyed by [AccessoryKind.name].
+/// [raw] holds one entitlements response per kind, keyed by [ItemKind.name]. A cache written before a kind was
+/// added lacks its key and throws, so the cache is treated as corrupt and fetched again instead of showing the
+/// account as owning nothing.
 OwnedAccessories parseOwnedAccessories(Object? raw) {
   final j = raw! as Map<String, dynamic>;
   return OwnedAccessories({
-    for (final MapEntry(key: kind, value: type) in accessoryTypes.entries) kind: entitlementIds(j[kind.name], type.typeId),
+    for (final kind in accessoryItemKinds)
+      kind: j.containsKey(kind.name)
+          ? entitlementIds(j[kind.name], kind.typeId)
+          : throw FormatException('no ${kind.name} entitlements'),
   });
 }
 
@@ -65,8 +77,7 @@ final class OwnedSkin {
   bool ownsChroma(SkinChroma c) => chromasOwned.contains(c.id);
 }
 
-/// Folds owned skin levels into one entry per skin (a 4-level Vandal appears once). The base variant comes with
-/// the skin, so it counts as owned whenever any level is.
+/// Folds owned skin levels into one entry per skin (a 4-level Vandal appears once).
 List<OwnedSkin> ownedSkins(Owned owned, Catalog catalog) {
   final bySkin = <SkinId, Set<SkinLevelId>>{};
   for (final level in owned.levels) {
@@ -75,14 +86,22 @@ List<OwnedSkin> ownedSkins(Owned owned, Catalog catalog) {
   }
   return [
     for (final MapEntry(key: id, value: levels) in bySkin.entries)
-      if (catalog.skins[id] case final skin?)
-        OwnedSkin(
-          skin: skin,
-          levelsOwned: levels,
-          chromasOwned: {
-            if (skin.chromas.isNotEmpty) skin.chromas.first.id,
-            for (final c in skin.chromas) if (owned.chromas.contains(c.id)) c.id,
-          },
-        ),
+      if (catalog.skins[id] case final skin?) _ownedSkin(owned, skin, levels),
   ];
 }
+
+/// [skin] with what the account unlocked on it, or null when no level is owned.
+OwnedSkin? ownedSkinOf(Owned owned, Skin skin) {
+  final levels = {for (final l in skin.levels) if (owned.levels.contains(l.id)) l.id};
+  return levels.isEmpty ? null : _ownedSkin(owned, skin, levels);
+}
+
+/// The base variant comes with the skin, so it counts as owned whenever any level is.
+OwnedSkin _ownedSkin(Owned owned, Skin skin, Set<SkinLevelId> levels) => OwnedSkin(
+      skin: skin,
+      levelsOwned: levels,
+      chromasOwned: {
+        if (skin.chromas.isNotEmpty) skin.chromas.first.id,
+        for (final c in skin.chromas) if (owned.chromas.contains(c.id)) c.id,
+      },
+    );
