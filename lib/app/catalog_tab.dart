@@ -139,12 +139,12 @@ class _CatalogViewState extends ConsumerState<_CatalogView> {
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         sliver: SliverGrid(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            // A card's portrait crop is about 2:5; sprays and flex art are square.
-            childAspectRatio: kind == AccessoryKind.cards ? 0.45 : 0.75,
+            // Cards (smallArt), sprays and flex all use square grid art; tapping a card opens its tall portrait.
+            childAspectRatio: 0.75,
           ),
           delegate: SliverChildBuilderDelegate(
             childCount: items.length,

@@ -95,13 +95,17 @@ List<Skin> queryCatalog(Catalog catalog, CatalogFilter f, {Set<SkinId>? ownedSki
 /// The collections the Catalog tab can browse besides skins.
 enum AccessoryKind { cards, sprays, flex }
 
-/// [kind]'s items whose name contains [search] (ignoring case), A–Z. A card shows its tall portrait crop, as
-/// the in-game collection does. [owned] is null when signed out, in which case [filter] is ignored.
+/// [kind]'s items whose name contains [search] (ignoring case), A–Z. A card uses its small square icon in the
+/// grid (~22 KB) and its tall portrait crop (~154 KB) in [Accessory.previewIcon] when tapped. [owned] is null
+/// when signed out, in which case [filter] is ignored.
 List<Accessory> queryAccessories(Catalog catalog, AccessoryKind kind, String search,
     {Set<String>? owned, OwnedFilter filter = OwnedFilter.all}) {
   final needle = search.trim().toLowerCase();
   final Iterable<Accessory> all = switch (kind) {
-    AccessoryKind.cards => [for (final c in catalog.cards.values) Accessory(id: c.id, name: c.name, icon: c.large ?? c.wide)],
+    AccessoryKind.cards => [
+        for (final c in catalog.cards.values)
+          Accessory(id: c.id, name: c.name, icon: c.small ?? c.wide ?? c.large, previewIcon: c.large ?? c.wide),
+      ],
     AccessoryKind.sprays => catalog.sprays.values,
     AccessoryKind.flex => catalog.flex.values,
   };

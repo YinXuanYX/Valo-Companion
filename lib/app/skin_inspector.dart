@@ -1,11 +1,17 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
+import '../auth/auth_controller.dart';
+import '../catalog/asset_pack.dart' show formatBytes;
 import '../catalog/model.dart';
+import '../catalog/video_cache.dart';
 import '../collection/history.dart';
 import '../collection/wishlist.dart';
+import '../common/data_settings.dart';
+import '../common/providers.dart';
 import '../owned/model.dart';
 import 'images.dart';
 import 'labels.dart';
@@ -51,6 +57,37 @@ class _Inspector extends ConsumerStatefulWidget {
 class _InspectorState extends ConsumerState<_Inspector> {
   int _chroma = 0;
   String? _video;
+
+  Future<void> _playVideo(String url) async {
+    if (_video == url) {
+      setState(() => _video = null);
+      return;
+    }
+    final cached = await ref.read(videoCacheProvider).cachedFile(url);
+    if (!mounted) return;
+    if (cached == null) {
+      final warn = (await ref.read(dataSettingsProvider.future)).warnVideoOnCellular;
+      if (!mounted) return;
+      if (warn && await ref.read(networkMeteredProvider)()) {
+        if (!mounted) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (d) => AlertDialog(
+            title: const Text('Play on mobile data?'),
+            content: const Text(
+              'Skin preview videos are around 40 MB each. Watched clips are cached locally (up to 250 MB) so replaying them uses no extra data.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Play anyway')),
+            ],
+          ),
+        );
+        if (!(ok ?? false) || !mounted) return;
+      }
+    }
+    setState(() => _video = url);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -149,13 +186,13 @@ class _InspectorState extends ConsumerState<_Inspector> {
               ),
             ),
         ]),
-        if (chroma?.video != null) ...[
+        if (chroma?.video case final video?) ...[
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => setState(() => _video = chroma.video),
-              icon: const Icon(Icons.play_arrow),
+              onPressed: () => _playVideo(video),
+              icon: Icon(_video == video ? Icons.stop : Icons.play_arrow),
               label: Text('PREVIEW ${chroma!.name.toUpperCase()}', overflow: TextOverflow.ellipsis),
             ),
           ),
@@ -191,7 +228,7 @@ class _InspectorState extends ConsumerState<_Inspector> {
                           key: ValueKey(_video == l.video),
                         ),
                       ),
-                      onPressed: () => setState(() => _video = _video == l.video ? null : l.video),
+                      onPressed: () => _playVideo(l.video!),
                     ),
             ),
           ),
@@ -208,62 +245,105 @@ class _InspectorState extends ConsumerState<_Inspector> {
   }
 }
 
-/// Plays one preview MP4 with sound (mute button in the corner), looping, sized to its aspect ratio. Disposed when the sheet or the selection changes.
-class _VideoView extends StatefulWidget {
+/// Downloads once into [VideoCache] (with progress), then plays the cached MP4 looping with sound.
+class _VideoView extends ConsumerStatefulWidget {
   const _VideoView(this.url, {super.key});
   final String url;
 
   @override
-  State<_VideoView> createState() => _VideoViewState();
+  ConsumerState<_VideoView> createState() => _VideoViewState();
 }
 
-class _VideoViewState extends State<_VideoView> {
-  late final VideoPlayerController _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+class _VideoViewState extends ConsumerState<_VideoView> {
+  final _cancel = CancelToken();
+  VideoPlayerController? _c;
   bool _failed = false;
   bool _muted = false;
+  int _received = 0, _total = 0;
 
   @override
   void initState() {
     super.initState();
-    _c.initialize().then((_) {
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final file = await ref.read(videoCacheProvider).fetch(
+            widget.url,
+            dio: ref.read(dioProvider),
+            cancelToken: _cancel,
+            onProgress: (r, t) {
+              if (mounted) {
+                setState(() {
+                  _received = r;
+                  _total = t;
+                });
+              }
+            },
+          );
       if (!mounted) return;
-      _c
-        ..setLooping(true)
-        ..setVolume(1)
-        ..play();
-      setState(() {});
-    }, onError: (Object _) {
+      final c = VideoPlayerController.file(file);
+      _c = c;
+      await c.initialize();
+      if (!mounted) return;
+      await c.setLooping(true);
+      await c.setVolume(1);
+      await c.play();
+      if (mounted) setState(() {});
+    } on DioException catch (e) {
+      if (e.type != DioExceptionType.cancel && mounted) setState(() => _failed = true);
+    } on Object {
       if (mounted) setState(() => _failed = true);
-    });
+    }
   }
 
   @override
   void dispose() {
-    _c.dispose();
+    _cancel.cancel();
+    _c?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     if (_failed) return const Center(child: Text("Couldn't play this preview."));
-    if (!_c.value.isInitialized) return const Center(child: CircularProgressIndicator(strokeWidth: 3));
-    return Center(child: AspectRatio(
-      aspectRatio: _c.value.aspectRatio,
-      child: Stack(children: [
-        VideoPlayer(_c),
-        Positioned(
-          right: 4,
-          bottom: 4,
-          child: IconButton.filledTonal(
-            tooltip: _muted ? 'Unmute' : 'Mute',
-            icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
-            onPressed: () => setState(() {
-              _muted = !_muted;
-              _c.setVolume(_muted ? 0 : 1);
-            }),
-          ),
+    final c = _c;
+    if (c == null || !c.value.isInitialized) {
+      final fraction = _total > 0 ? (_received / _total).clamp(0.0, 1.0) : null;
+      final progress = _received > 0
+          ? (_total > 0 ? '${formatBytes(_received)} / ${formatBytes(_total)}' : formatBytes(_received))
+          : 'Loading preview…';
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 160, child: LinearProgressIndicator(value: fraction)),
+            const SizedBox(height: 10),
+            Text(progress, style: Theme.of(context).textTheme.bodySmall),
+          ]),
         ),
-      ]),
-    ));
+      );
+    }
+    return Center(
+      child: AspectRatio(
+        aspectRatio: c.value.aspectRatio,
+        child: Stack(children: [
+          VideoPlayer(c),
+          Positioned(
+            right: 4,
+            bottom: 4,
+            child: IconButton.filledTonal(
+              tooltip: _muted ? 'Unmute' : 'Mute',
+              icon: Icon(_muted ? Icons.volume_off : Icons.volume_up),
+              onPressed: () => setState(() {
+                _muted = !_muted;
+                c.setVolume(_muted ? 0 : 1);
+              }),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 }

@@ -87,6 +87,32 @@ void main() {
     expect(weekLater.requests, contains('/v1/weapons'));
   });
 
+  test('same patch past maxAge is skipped on metered networks unless allowMetered/force; new patches still sync',
+      () async {
+    var now = DateTime(2026, 11, 1);
+    var metered = false;
+    CatalogStore at(FakeHttp http) => CatalogStore(dir, http.dio(), clock: () => now, isMetered: () async => metered);
+    await at(FakeHttp(valapiRoutes(manifestId: 'M1'))).sync();
+
+    now = now.add(const Duration(days: 8));
+    metered = true;
+
+    // Background check on cellular skips the non-urgent same-patch re-download.
+    final skipped = FakeHttp(valapiRoutes(manifestId: 'M1'));
+    expect(await at(skipped).sync(), isNull);
+    expect(skipped.requests, ['/v1/version']);
+
+    // Manual pull-to-refresh (allowMetered: true) still runs on cellular.
+    final manual = FakeHttp(valapiRoutes(manifestId: 'M1'));
+    expect(await at(manual).sync(allowMetered: true), isNotNull);
+    expect(manual.requests, contains('/v1/weapons'));
+
+    // A real Riot patch (new manifestId) always syncs even on cellular.
+    final newPatch = FakeHttp(valapiRoutes(manifestId: 'M2'));
+    expect((await at(newPatch).sync())!.manifestId, 'M2');
+    expect(newPatch.requests, contains('/v1/weapons'));
+  });
+
   test('a corrupt cache file loads as null instead of crashing', () async {
     await storeWith(FakeHttp(valapiRoutes())).sync();
     await File('${dir.path}/weapons.json').writeAsString('{not json');

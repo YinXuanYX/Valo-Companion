@@ -40,13 +40,13 @@ class CatalogNotifier extends AsyncNotifier<Catalog> {
     if (!ok && ref.mounted) _nextCheck = _now().add(failureCooldown);
   }
 
-  /// Pull-to-refresh: syncs now, ignoring [checkCooldown].
-  Future<void> refresh() => _sync();
+  /// Pull-to-refresh: syncs now, ignoring [checkCooldown] and metered-network deferral.
+  Future<bool> refresh() => _sync(allowMetered: true);
 
-  Future<bool> _sync({CatalogStore? store}) async {
+  Future<bool> _sync({CatalogStore? store, bool allowMetered = false}) async {
     try {
       final target = store ?? ref.read<CatalogStore>(catalogStoreProvider);
-      final fresh = await target.sync();
+      final fresh = await target.sync(allowMetered: allowMetered);
       if (fresh != null && ref.mounted) state = AsyncData(fresh);
       return true;
     } on Object {

@@ -16,6 +16,7 @@ import '../catalog/store.dart';
 import '../common/account_cache.dart';
 import '../common/json_cache.dart';
 import '../common/providers.dart';
+import '../platform.dart' show isNetworkMetered;
 import '../riot/errors.dart';
 import '../shop/shop_controller.dart';
 import 'alerts.dart';
@@ -30,7 +31,7 @@ Dio newDio() => Dio(BaseOptions(connectTimeout: const Duration(seconds: 10), rec
 List<Override> deviceOverrides(String files, Dio dio) => [
       filesDirProvider.overrideWithValue(files),
       dioProvider.overrideWithValue(dio),
-      catalogStoreProvider.overrideWithValue(CatalogStore(Directory('$files/catalog'), dio)),
+      catalogStoreProvider.overrideWithValue(CatalogStore(Directory('$files/catalog'), dio, isMetered: isNetworkMetered)),
       accountFileProvider.overrideWithValue(File('$files/account.json')),
     ];
 

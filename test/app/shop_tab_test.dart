@@ -88,7 +88,8 @@ class _CountingStore extends CatalogStore {
   var finished = 0;
 
   @override
-  Future<Catalog?> sync({bool force = false}) => super.sync(force: force).whenComplete(() => finished++);
+  Future<Catalog?> sync({bool force = false, bool allowMetered = false}) =>
+      super.sync(force: force, allowMetered: allowMetered).whenComplete(() => finished++);
 }
 
 class _Catalog extends CatalogNotifier {

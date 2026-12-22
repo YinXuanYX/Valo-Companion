@@ -1,20 +1,27 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
+import '../catalog/asset_pack.dart';
 import '../catalog/providers.dart';
+import '../catalog/video_cache.dart';
 import '../collection/alerts.dart';
+import '../common/data_settings.dart';
 import '../common/diag_log.dart';
 import '../common/providers.dart';
 import '../platform.dart';
 import '../stats/archive.dart';
 import '../stats/stats_controller.dart';
 import 'diag.dart';
-import 'images.dart';
 import 'login_screen.dart';
 import 'profile_page.dart';
 import 'shop_tab.dart';
+import 'theme.dart';
 
 /// PRD ⚙️ sheet: account status, refresh store, clear asset cache, sign out.
 void showSettingsSheet(BuildContext context, WidgetRef ref) {
@@ -61,12 +68,20 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
               onTap: () => _then(sheet, () => refreshShop(context, ref)),
             ),
           ListTile(
+            leading: const Icon(Icons.download_for_offline_outlined),
+            title: const Text('Data & offline storage'),
+            subtitle: const Text('Offline skin pack, preview video guard and cache size'),
+            onTap: () => _then(sheet, () => showDataSaverSheet(context)),
+          ),
+          ListTile(
             leading: const Icon(Icons.cleaning_services_outlined),
             title: const Text('Clear image & catalog cache'),
-            subtitle: const Text('Pictures and the skin catalog download again'),
+            subtitle: const Text('Pictures, cached videos and the skin catalog download again'),
             onTap: () => _then(sheet, () async {
               final messenger = ScaffoldMessenger.of(context);
-              await skinImageCache.emptyCache();
+              ref.read(assetPackProvider.notifier).reset();
+              await ref.read(assetStoreProvider).clear();
+              await ref.read(videoCacheProvider).clear();
               if (!context.mounted) return;
               await ref.read(catalogStoreProvider).clear();
               if (!context.mounted) return;
@@ -94,6 +109,218 @@ void showSettingsSheet(BuildContext context, WidgetRef ref) {
       ),
     ),
   );
+}
+
+Future<void> showDataSaverSheet(BuildContext context) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => const _DataSaverSheet(),
+  );
+}
+
+class _DataSaverSheet extends ConsumerStatefulWidget {
+  const _DataSaverSheet();
+
+  @override
+  ConsumerState<_DataSaverSheet> createState() => _DataSaverSheetState();
+}
+
+class _DataSaverSheetState extends ConsumerState<_DataSaverSheet> {
+  int? _imageBytes, _videoBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() async {
+      await ref.read(assetPackProvider.notifier).inspect();
+      await _measureStorage();
+    });
+  }
+
+  Future<void> _measureStorage() async {
+    final cDir = await cacheDir();
+    final img = cDir == null ? 0 : await directoryBytes(Directory('$cDir/skinImages'));
+    final vid = await ref.read(videoCacheProvider).totalBytes();
+    if (!mounted) return;
+    setState(() {
+      _imageBytes = img;
+      _videoBytes = vid;
+    });
+  }
+
+  Future<void> _setOfflinePack(bool on) async {
+    unawaited(HapticFeedback.selectionClick());
+    await ref.read(dataSettingsProvider.notifier).setOfflinePackEnabled(on);
+    if (!mounted) return;
+    if (on) {
+      await ref.read(assetPackProvider.notifier).download();
+      await _measureStorage();
+    } else {
+      ref.read(assetPackProvider.notifier).cancel();
+    }
+  }
+
+  Future<void> _setIncludeVariants(bool on) async {
+    unawaited(HapticFeedback.selectionClick());
+    await ref.read(dataSettingsProvider.notifier).setIncludeVariants(on);
+    if (!mounted) return;
+    final enabled = ref.read(dataSettingsProvider).value?.offlinePackEnabled ?? false;
+    if (enabled && on) {
+      await ref.read(assetPackProvider.notifier).download(includeVariants: true);
+      await _measureStorage();
+    } else {
+      await ref.read(assetPackProvider.notifier).inspect();
+    }
+  }
+
+  Future<void> _downloadNow() async {
+    await ref.read(assetPackProvider.notifier).download();
+    await _measureStorage();
+  }
+
+  Future<void> _clearVideoCache() async {
+    await ref.read(videoCacheProvider).clear();
+    await _measureStorage();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Cached preview videos cleared')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final settings = ref.watch(dataSettingsProvider).value ?? const DataSettings();
+    final pack = ref.watch(assetPackProvider);
+    final hasCatalog = ref.watch(catalogProvider).value != null;
+
+    final statusLine = switch (pack.status) {
+      AssetPackStatus.checking => 'Checking cached images…',
+      AssetPackStatus.downloading => 'Downloading ${pack.cached} of ${pack.total} images…',
+      AssetPackStatus.pausedOnCellular => 'Paused · connect to Wi-Fi to download (${pack.cached} of ${pack.total} cached)',
+      AssetPackStatus.done => 'Up to date · ${pack.cached} images cached on device',
+      AssetPackStatus.error => '${pack.cached} of ${pack.total} cached · ${pack.failed} failed',
+      AssetPackStatus.idle => pack.total > 0 ? '${pack.cached} of ${pack.total} images already cached' : 'Not downloaded yet',
+    };
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('DATA & OFFLINE STORAGE', style: t.headlineSmall),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 14),
+            decoration: const ShapeDecoration(color: Palette.panelHigh, shape: CutCornerBorder(cut: 12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(
+                  pack.status == AssetPackStatus.done ? Icons.offline_pin : Icons.download_for_offline_outlined,
+                  size: 20,
+                  color: settings.offlinePackEnabled ? Palette.success : Palette.muted,
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text('OFFLINE SKIN PACK (WI-FI)', style: t.labelLarge)),
+                Switch(value: settings.offlinePackEnabled, onChanged: hasCatalog ? _setOfflinePack : null),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(
+                  'Downloads core skin art, buddies, agents, maps and rank icons (~103 MB) on Wi-Fi so Shop, Loadout, Career and Catalog use almost no mobile data. New patches auto-update on Wi-Fi.',
+                  style: t.bodySmall,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Include skin variants', style: t.bodyMedium),
+                    Text('Chroma renders and swatches (+106 MB)', style: t.bodySmall),
+                  ]),
+                ),
+                Switch(value: settings.includeVariants, onChanged: pack.active ? null : _setIncludeVariants),
+              ]),
+              const SizedBox(height: 10),
+              if (pack.status == AssetPackStatus.checking)
+                const LinearProgressIndicator()
+              else if (pack.status == AssetPackStatus.downloading)
+                LinearProgressIndicator(value: pack.progress),
+              if (pack.active) const SizedBox(height: 8),
+              Row(children: [
+                Expanded(
+                  child: Text(
+                    statusLine,
+                    style: t.bodySmall?.copyWith(
+                      color: switch (pack.status) {
+                        AssetPackStatus.done => Palette.success,
+                        AssetPackStatus.pausedOnCellular || AssetPackStatus.error => Palette.amber,
+                        _ => Palette.bone,
+                      },
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (pack.active)
+                  TextButton(
+                    onPressed: () => ref.read(assetPackProvider.notifier).cancel(),
+                    child: const Text('CANCEL'),
+                  )
+                else if (hasCatalog && pack.status != AssetPackStatus.done)
+                  TextButton(
+                    onPressed: _downloadNow,
+                    child: Text(pack.status == AssetPackStatus.pausedOnCellular || pack.status == AssetPackStatus.error
+                        ? 'RETRY'
+                        : 'DOWNLOAD'),
+                  ),
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 12),
+            decoration: const ShapeDecoration(color: Palette.panelHigh, shape: CutCornerBorder(cut: 12)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.ondemand_video_outlined, size: 20, color: Palette.muted),
+                const SizedBox(width: 10),
+                Expanded(child: Text('WARN ON MOBILE DATA', style: t.labelLarge)),
+                Switch(
+                  value: settings.warnVideoOnCellular,
+                  onChanged: (on) {
+                    unawaited(HapticFeedback.selectionClick());
+                    ref.read(dataSettingsProvider.notifier).setWarnVideoOnCellular(on);
+                  },
+                ),
+              ]),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(
+                  'Ask before playing uncached skin preview videos (~43 MB each) on cellular. Watched clips stay cached locally (up to 250 MB) so replaying uses no data.',
+                  style: t.bodySmall,
+                ),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: Text(
+                _imageBytes == null
+                    ? 'Calculating cache size…'
+                    : 'Cached on device · Images ${formatBytes(_imageBytes!)} · Videos ${formatBytes(_videoBytes ?? 0)}',
+                style: t.bodySmall,
+              ),
+            ),
+            if ((_videoBytes ?? 0) > 0)
+              TextButton(
+                onPressed: _clearVideoCache,
+                child: const Text('CLEAR VIDEOS'),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
 }
 
 /// Closes the sheet, then runs [action] against the page underneath.

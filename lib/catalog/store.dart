@@ -13,13 +13,15 @@ import 'parse.dart';
 /// `meta.json` is written last and deleted first, so a crash mid-write leaves "no catalog" (next launch
 /// re-syncs) rather than a mix of two patches.
 class CatalogStore {
-  CatalogStore(this.dir, this._dio, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  CatalogStore(this.dir, this._dio, {DateTime Function()? clock, this.isMetered}) : _clock = clock ?? DateTime.now;
 
   final Directory dir;
   final Dio _dio;
   final DateTime Function() _clock;
+  final Future<bool> Function()? isMetered;
   Future<Catalog?>? _inFlight;
   bool _inFlightForced = false;
+  bool _inFlightAllowMetered = false;
 
   /// Re-download even on the same patch after this long, in case valorant-api.com corrected or added data
   /// without a new manifest.
@@ -47,30 +49,34 @@ class CatalogStore {
   }
 
   /// Asks `/v1/version` for the live patch past the CDN cache, then downloads the catalog when that patch
-  /// differs from the cache, the cache is older than [maxAge], or [force] is set.
+  /// differs from the cache, the cache is older than [maxAge] (on unmetered Wi-Fi unless [allowMetered]), or
+  /// [force] is set.
   /// Returns the new catalog, or null when the cache is already current.
   /// Concurrent calls coalesce so only one download writes to disk at a time.
   /// Throws on any network or parse failure, leaving the cache untouched.
-  Future<Catalog?> sync({bool force = false}) async {
+  Future<Catalog?> sync({bool force = false, bool allowMetered = false}) async {
     while (_inFlight != null) {
       final running = _inFlight!;
-      if (!force || _inFlightForced) return running;
+      final covers = (!force || _inFlightForced) && (!allowMetered || _inFlightAllowMetered);
+      if (covers) return running;
       final result = await running.then<Catalog?>((c) => c, onError: (Object _) => null);
       if (result != null) return result;
     }
     _inFlightForced = force;
+    _inFlightAllowMetered = allowMetered;
     late final Future<Catalog?> run;
-    run = _runSync(force: force).whenComplete(() {
+    run = _runSync(force: force, allowMetered: allowMetered).whenComplete(() {
       if (identical(_inFlight, run)) {
         _inFlight = null;
         _inFlightForced = false;
+        _inFlightAllowMetered = false;
       }
     });
     _inFlight = run;
     return run;
   }
 
-  Future<Catalog?> _runSync({required bool force}) async {
+  Future<Catalog?> _runSync({required bool force, required bool allowMetered}) async {
     final version = (await _dio.getUri<Map<String, dynamic>>(
       _uri('/v1/version', {'cb': '${_random.nextInt(1 << 32)}'}),
     )).data!['data'] as Map<String, dynamic>;
@@ -78,7 +84,11 @@ class CatalogStore {
     final clientVersion = version['riotClientVersion'] as String;
     final (cachedManifest, syncedAt) = await _cachedMeta();
     final fresh = syncedAt != null && _clock().difference(syncedAt) < maxAge;
-    if (!force && fresh && manifestId == cachedManifest) return null;
+    if (!force && manifestId == cachedManifest) {
+      if (fresh) return null;
+      // Same patch past maxAge is non-urgent: wait for Wi-Fi unless the user pulled to refresh.
+      if (!allowMetered && isMetered != null && await isMetered!()) return null;
+    }
 
     // Cold valorant-api.com responses took 8-18 s in P0, so allow a long read.
     final bodies = Map.fromEntries(await Future.wait(catalogEndpoints.entries.map((e) async {

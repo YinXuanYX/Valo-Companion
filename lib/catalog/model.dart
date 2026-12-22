@@ -76,11 +76,14 @@ final class Skin {
 }
 
 /// A buddy, spray, title or flex item: enough to show a name and a picture.
+/// [previewIcon], when set, is a larger crop shown only when the user opens the preview dialog.
 final class Accessory {
-  const Accessory({required this.id, required this.name, required this.icon});
+  const Accessory({required this.id, required this.name, required this.icon, this.previewIcon});
   final String id;
   final String name;
-  final String? icon;
+  final String? icon, previewIcon;
+
+  String? get preview => previewIcon ?? icon;
 }
 
 /// A player card in its three crops: [small] square (avatar), [wide] banner, [large] tall portrait.

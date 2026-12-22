@@ -16,13 +16,15 @@ void main() {
     ]);
   });
 
-  test('accessories: name search ignoring case, A-Z; cards show the tall crop', () {
+  test('accessories: name search ignoring case, A-Z; cards use small art in grid and tall art for preview', () {
     final flex = queryAccessories(c, AccessoryKind.flex, '');
     expect(flex.map((a) => a.name), [...flex.map((a) => a.name)]..sort());
     expect(flex, hasLength(c.flex.length));
     expect(queryAccessories(c, AccessoryKind.sprays, 'SHRIEK').map((a) => a.name), ['Shriek Spray']);
     expect(queryAccessories(c, AccessoryKind.sprays, 'no such spray'), isEmpty);
-    expect(queryAccessories(c, AccessoryKind.cards, '').first.icon, endsWith('largeart.png'));
+    final card = queryAccessories(c, AccessoryKind.cards, '').first;
+    expect(card.icon, endsWith('smallart.png'));
+    expect(card.preview, endsWith('largeart.png'));
   });
 
   test('accessories: the owned filter applies only when signed in', () {

@@ -54,7 +54,7 @@ Future<void> showAccessoryPreview(BuildContext context, Accessory item, {require
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SkinImage(item.icon, width: double.infinity, height: 320),
+          SkinImage(item.preview, width: double.infinity, height: 320),
           const SizedBox(height: 16),
           Text(item.name.toUpperCase(), style: t.headlineSmall),
           Text(label.toUpperCase(), style: t.labelSmall),

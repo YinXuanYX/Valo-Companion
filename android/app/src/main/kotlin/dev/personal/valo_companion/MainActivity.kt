@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -37,8 +39,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "valo/platform").setMethodCallHandler { call, result ->
             when (call.method) {
                 "filesDir" -> result.success(filesDir.absolutePath)
+                "cacheDir" -> result.success(cacheDir.absolutePath)
                 // Readable over USB with plain `adb pull` (DIAG builds save Riot payloads here).
                 "externalFilesDir" -> result.success(getExternalFilesDir(null)?.absolutePath)
+                "isNetworkMetered" -> result.success(isNetworkMetered())
                 "scheduleShopCheck" -> {
                     ShopCheckJob.schedule(this, call.argument<Number>("at")!!.toLong(), call.argument<Boolean>("force") ?: false)
                     result.success(null)
@@ -56,6 +60,13 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun isNetworkMetered(): Boolean {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return true
+        return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
     private fun notificationsAllowed() = getSystemService(NotificationManager::class.java).areNotificationsEnabled()

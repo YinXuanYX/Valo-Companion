@@ -3,11 +3,12 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Disk cache for skin art. The library default keeps only 200 files for 30 days, which a 1,400-skin
-/// catalog would churn through; this keeps every image you've seen for a year, so they work offline.
+/// catalog would churn through; this keeps every image you've seen (plus the opt-in offline pack and
+/// optional variants) for a year, so they work offline.
 final skinImageCache = CacheManager(Config(
   'skinImages',
   stalePeriod: const Duration(days: 365),
-  maxNrOfCacheObjects: 5000,
+  maxNrOfCacheObjects: 10000,
 ));
 
 /// A skin or weapon picture, decoded at display size (not the full-resolution PNG) and cached on disk.

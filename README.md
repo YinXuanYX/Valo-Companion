@@ -87,7 +87,7 @@ Track the value of your skin collection, keep a wishlist, and look back at every
 - **Shop ownership.** The shop reads your cached owned skins (and owned accessories once a featured bundle includes them, fetched once and cached) to mark items you already own. Pulling down on **Shop** also refreshes entitlements; the Kingdom Credits store reuses already-loaded accessory ownership without making extra requests of its own.
 - **Match archive.** Match details are fetched once and stored per account on your phone, so matches older than Riot's 30-day list stay available. Opening **Career** backfills details for the newest 20 matches per queue at 1 request per second and stops on the first error. Delete the archive from **Settings > Clear match history**.
 - **Daily background check.** Off by default. When enabled on the **Collection** tab, `ShopCheckJob` wakes once a day after the shop reset, fetches the shop if it isn't cached yet, updates shop history, and posts a local notification for wishlist hits.
-- **Catalog assets.** Skin names, art and videos come from `valorant-api.com` and stay cached on disk.
+- **Catalog assets.** Skin names, art and videos come from `valorant-api.com` and stay cached on disk. Under **Settings > Data & offline storage**, you can opt in to pre-downloading the core image pack (~103 MB, or +106 MB with skin variants) on Wi-Fi with automatic patch deltas. Skin preview videos (~43 MB each) warn before playing on mobile data and cache up to 250 MB locally so replays use no extra data, and the 7-day same-patch catalog check waits for Wi-Fi unless you pull to refresh.
 
 <sub>Screenshots are from a real account with the Riot ID replaced by "PLAYER #TAG".</sub>
 

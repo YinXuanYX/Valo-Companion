@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/auth_controller.dart';
 import '../auth/model.dart';
+import '../catalog/asset_pack.dart';
 import '../catalog/providers.dart';
 import '../riot/wallet.dart';
 import '../shop/shop_controller.dart';
@@ -83,6 +84,7 @@ class _ShellState extends ConsumerState<Shell> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(assetPackAutoSyncProvider, (_, _) {});
     final tab = ref.watch(selectedTabProvider);
     ref.listen(selectedTabProvider, (prev, next) {
       if (prev != null && prev != next) {

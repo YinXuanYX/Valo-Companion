@@ -15,9 +15,9 @@ class _TrackedStore extends CatalogStore {
   final firstSyncDone = Completer<void>();
 
   @override
-  Future<Catalog?> sync({bool force = false}) async {
+  Future<Catalog?> sync({bool force = false, bool allowMetered = false}) async {
     try {
-      return await super.sync(force: force);
+      return await super.sync(force: force, allowMetered: allowMetered);
     } finally {
       if (!firstSyncDone.isCompleted) firstSyncDone.complete();
     }
